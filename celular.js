@@ -16,6 +16,7 @@
   const escolher = (n) => {
     abas.forEach(([, blocos], k) => blocos.forEach((b) => b.classList.toggle("fora-da-aba", k !== n)));
     [...barra.children].forEach((b, k) => b.setAttribute("aria-pressed", k === n));
+    if ($1("#mapa")) document.body.classList.toggle("tela-mapa", n === 1);
   };
   abas.forEach(([nome], n) => {
     const b = document.createElement("button");

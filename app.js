@@ -274,6 +274,9 @@ function desenhar() {
     b.textContent = nomeDia(dataDoDia(n));
   });
   $("fraseDia").textContent = fraseDoDia(i);
+  // no celular, o que se toca no mapa aparece num cartão sobre ele
+  const r = resposta(estado.cidade, i);
+  $("cartaoMapa").innerHTML = `<span><b>${MUNICIPIOS[estado.cidade].nome}</b>${r ? estado.pergunta.frase(r) : "Sem dado para essa hora"}</span><em style="background:${corDe(r)}"></em><strong>Ver previsão ›</strong>`;
   desenharDetalhe();
 }
 
@@ -667,6 +670,7 @@ function montar() {
     estado.tocando = setInterval(avancar, 500);
   };
   $("aqui").onclick = () => localizar(true);
+  $("cartaoMapa").onclick = () => document.querySelector('.barra-celular [data-aba="0"]')?.click();
   $("cidade").onchange = (e) => { esquecerFalhas(); escolheu = true; estado.cidade = Number(e.target.value); desenhar(); };
   $("agora").onclick = () => { parar(); estado.seguir = true; acompanharHora(); desenhar(); carregar(); };
   $("atualizar").onclick = () => carregar(true);

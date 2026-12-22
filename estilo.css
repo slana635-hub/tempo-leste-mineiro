@@ -383,3 +383,42 @@ footer::after { content: " · Desenvolvido por Sinézio Lana"; font-weight: 600;
 }
 @media (max-height: 720px) and (min-width: 901px) and (max-width: 1150px) { aside .curva { max-height: 105px; } }
 @media (max-width: 900px) { body { min-height: 100dvh; } }
+
+/* celular, tela do mapa: o mapa ocupa a tela, o cartão e o tempo ficam ao alcance do polegar */
+#cartaoMapa { display: none; }
+@media (max-width: 900px) {
+  body.tela-mapa header { display: none; }
+  #grupos { width: 100%; }
+  #grupos > button { flex: 1; }
+  .tela-mapa section.cartao { padding: 8px; gap: 8px; }
+  .tela-mapa .quadro { display: contents; }
+  .tela-mapa .palco { order: 1; }
+  .tela-mapa #mapa { height: calc(100dvh - 390px); min-height: 340px; }
+  .tela-mapa #cartaoMapa { order: 2; display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border-radius: 16px; min-height: 56px; }
+  #cartaoMapa span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  #cartaoMapa em { width: 14px; height: 14px; border-radius: 50%; flex: none; }
+  #cartaoMapa strong { font-weight: 600; color: var(--destaque); white-space: nowrap; }
+  .tela-mapa .controles { order: 3; gap: 6px; }
+  .tela-mapa #legenda { order: 4; }
+  .tela-mapa #resumo, .tela-mapa #escolhido { display: none; }
+  .tela-mapa #ranking { order: 5; }
+  .tela-mapa #criterio { order: 6; }
+  .tela-mapa .lateral label { order: 7; }
+  .tela-mapa #modelo { order: 8; }
+  .tela-mapa #origem { order: 9; }
+
+  /* histórico e confiança: filtros compactos e a frase em destaque */
+  body:has(#gCalor) #fraseDia, body:has(#principal) #fraseDia { background: linear-gradient(165deg, #1b6fc0, #2f86c4); color: #fff; border-radius: 20px; padding: 14px 16px; font-size: 16px; }
+  body:has(#gCalor) #fraseDia:empty, body:has(#principal) #fraseDia:empty { display: none; }
+  body:has(#gCalor) h1, body:has(#principal) h1 { font-size: 16px; }
+  body:has(#gCalor) nav[aria-label="Período"] > label, body:has(#principal) nav[aria-label="Filtros"] > label { display: none; }
+  body:has(#gCalor) nav[aria-label="Período"] { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  body:has(#gCalor) select#local { max-width: none; width: 100%; min-height: 44px; }
+  body:has(#gCalor) select#ano { min-height: 44px; }
+  body:has(#gCalor) nav[aria-label="Período"] > #meses, body:has(#gCalor) #atualizarDados { grid-column: 1 / -1; }
+  body:has(#principal) nav[aria-label="Filtros"] { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 8px; }
+  #antes { grid-column: 1 / -1; flex-wrap: nowrap; }
+  #antes button { flex: 1; }
+  .indicador { border-radius: 18px; border-top-width: 1px; border-top-color: var(--borda); }
+  .painel .cartao { border-radius: 20px; }
+}
