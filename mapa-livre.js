@@ -1,4 +1,4 @@
-// teste de um mapa de verdade: arrasta, aproxima, troca o fundo e toca para ver a previsão
+// mapa de verdade: arrasta, aproxima, troca o fundo e toca para ver a previsão. Abre sozinho ou dentro da aba Mapa
 (function () {
   const SITE = location.protocol === "https:" ? "" : "https://slana635-hub.github.io/tempo-leste-mineiro/";
   const $ = (s) => document.querySelector(s);
@@ -54,12 +54,20 @@
     document.querySelectorAll("[data-cor]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.cor === cor));
   }
 
+  const dentro = window.parent !== window;
+  document.documentElement.classList.toggle("dentro", dentro);
+  // dentro do app, o balão leva para a previsão completa do lugar
+  const ver = (n) => (dentro ? `<br><button type="button" data-lugar="${n}">Ver previsão ›</button>` : "");
+  mapa.on("popupopen", (e) => {
+    const b = e.popup.getElement().querySelector("[data-lugar]");
+    if (b) b.onclick = () => window.parent.postMessage({ lugar: Number(b.dataset.lugar) }, "*");
+  });
   const balao = (nome, d, detalhe) => `<b>${nome}</b><br>${detalhe}` + (d
     ? `<span class="grande">${Math.round(d.temp)}°</span>sensação ${Math.round(d.sens)}° · máx ${Math.round(d.max)}° · mín ${Math.round(d.min)}°<br>chuva hoje: ${d.chuva.toLocaleString("pt-BR")} mm`
     : "sem previsão agora");
-  formas.forEach((f, n) => f.bindPopup(() => balao(MUNICIPIOS[n].nome, numeros(cidades, n), "")));
+  formas.forEach((f, n) => f.bindPopup(() => balao(MUNICIPIOS[n].nome, numeros(cidades, n), "") + ver(n)));
   pontos.getLayers().forEach((p, k) => p.bindPopup(() =>
-    balao(DISTRITOS[k].nome, numeros(distritos, k), `Distrito de ${MUNICIPIOS.find((m) => m.cod === DISTRITOS[k].mun).nome}<br>`)));
+    balao(DISTRITOS[k].nome, numeros(distritos, k), `Distrito de ${MUNICIPIOS.find((m) => m.cod === DISTRITOS[k].mun).nome}<br>`) + ver(MUNICIPIOS.length + k)));
 
   function fundo(nome) {
     Object.values(FUNDOS).forEach((c) => c.remove());

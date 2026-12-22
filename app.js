@@ -748,12 +748,38 @@ function montar() {
     estado.tocando = setInterval(avancar, 500);
   };
   $("aqui").onclick = () => localizar(true);
+  ligarMapaLivre();
   $("cartaoMapa").onclick = () => document.querySelector('.barra-celular [data-aba="0"]')?.click();
   $("cidade").onchange = (e) => { esquecerFalhas(); escolheu = true; estado.cidade = Number(e.target.value); desenhar(); };
   $("agora").onclick = () => { parar(); estado.seguir = true; acompanharHora(); desenhar(); carregar(); };
   $("atualizar").onclick = () => carregar(true);
   setInterval(() => { if (!document.hidden) { carregar(); desenhar(); } }, 60 * 1000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) carregar(); });
+}
+
+// o mapa de ruas e satélite é uma página à parte, carregada só quando é escolhida
+function ligarMapaLivre() {
+  let quadro = null;
+  $("tipoMapa").onclick = (e) => {
+    const tipo = e.target.dataset.tipo;
+    if (!tipo) return;
+    parar();
+    if (tipo === "livre" && !quadro) {
+      quadro = Object.assign(document.createElement("iframe"), { id: "livre", src: "mapa-livre.html", title: "Mapa livre", allow: "geolocation" });
+      $("mapa").closest("section").appendChild(quadro);
+    }
+    document.body.classList.toggle("mapa-livre", tipo === "livre");
+    $("tipoMapa").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.tipo === tipo));
+  };
+  addEventListener("message", (e) => {
+    const n = e.data?.lugar;
+    if (e.source !== quadro?.contentWindow || !LUGARES[n]) return;
+    esquecerFalhas();
+    escolheu = true;
+    estado.cidade = n;
+    desenhar();
+    document.querySelector('.barra-celular [data-aba="0"]')?.click(); // no celular, vai para a tela Hoje
+  });
 }
 
 // abre na cidade onde a pessoa está. A conta é feita aqui no aparelho: a localização não é enviada a lugar nenhum
