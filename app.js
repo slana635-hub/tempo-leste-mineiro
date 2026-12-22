@@ -16,6 +16,11 @@ const CORES = ["var(--verde)", "var(--amarelo)", "var(--vermelho)"];
 const AZUIS = ["var(--c0)", "var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)"];
 const IMBE = MUNICIPIOS.findIndex((m) => m.nome === "Imbé de Minas");
 
+// municípios primeiro (os mesmos índices do mapa) e depois os distritos, cada um apontando para o seu município
+const N = MUNICIPIOS.length;
+const LUGARES = [...MUNICIPIOS, ...DISTRITOS.map((d) => ({ ...d, sede: MUNICIPIOS.findIndex((m) => m.cod === d.mun) }))];
+const pai = (n) => (n < N ? n : LUGARES[n].sede);
+
 const PERGUNTAS = [
   { id: "guarda", titulo: "Levo guarda-chuva?", regra: Regras.guardaChuva,
     legenda: ["não precisa", "talvez", "leve"],
@@ -74,7 +79,7 @@ const CAMADAS = [
   const f = Regras.FAIXAS[id];
   return { id, titulo, cores, unidade, criterio, camada: true,
     regra: id === "mes"
-      ? (s, i, n) => Regras.doMes(s, i, inicioHoje(), inicioDoMes(), chuvaDoMes()?.[n])
+      ? (s, i, n) => Regras.doMes(s, i, inicioHoje(), inicioDoMes(), mesDe(n))
       : (s, i) => Regras.camada(id, s, i, inicioHoje()),
     legenda: [`abaixo de ${f[0]}${unidade}`, ...f.map((v, n) => n < f.length - 1 ? `${v} a ${f[n + 1]}` : `${v}${unidade} ou mais`)],
     valor: (r) => r.valor, frase: (r) => `${numero(r.valor)}${unidade}` };
@@ -228,8 +233,24 @@ function mostrarStatus(erro) {
     : `Previsão obtida em ${quando}`;
 }
 
+// a previsão própria do distrito vem num arquivo à parte, baixado só quando um distrito é escolhido
+let doDistrito = null;
+const alinhadas = new Map();
+function serieDe(n) {
+  if (n < N) return estado.dados.series[n];
+  const s = doDistrito?.series[n - N];
+  if (!s) return estado.dados.series[pai(n)]; // enquanto não chega (ou se faltar), vale a sede, com aviso
+  const chave = `${n}|${doDistrito.quando}|${estado.dados.horas[0]}`;
+  if (!alinhadas.has(chave)) alinhadas.set(chave, Regras.alinhar(s, doDistrito.horas, estado.dados.horas));
+  return alinhadas.get(chave);
+}
+const mesDe = (n) => {
+  if (n < N) return chuvaDoMes()?.[n];
+  return doDistrito?.mesAte === ontem() ? doDistrito.mes?.[n - N] : undefined;
+};
+
 const resposta = (n, i = indice()) =>
-  estado.dados && i >= 0 ? estado.pergunta.regra(estado.dados.series[n], i, n) : null;
+  estado.dados && i >= 0 ? estado.pergunta.regra(serieDe(n), i, n) : null;
 const corDe = (r) => (r ? (estado.pergunta.cores || CORES)[r.nivel] : "var(--sem)");
 
 function desenhar() {
@@ -242,10 +263,10 @@ function desenhar() {
     const r = resposta(n, i);
     formas[n].style.fill = corDe(r);
     formas[n].firstChild.textContent = `${m.nome}: ${r ? p.frase(r) : "sem dado"}`;
-    formas[n].classList.toggle("sel", n === estado.cidade);
+    formas[n].classList.toggle("sel", n === pai(estado.cidade));
     r ? conta[r.nivel]++ : semDado++;
   });
-  formas[estado.cidade].parentNode.appendChild(formas[estado.cidade]); // contorno por cima dos vizinhos
+  formas[pai(estado.cidade)].parentNode.appendChild(formas[pai(estado.cidade)]); // contorno por cima dos vizinhos
   const imbe = resposta(IMBE, i);
   $("resumo").textContent = `Imbé de Minas: ${imbe ? p.frase(imbe) : "sem dado"}`;
   ranking(p, i);
@@ -258,7 +279,7 @@ function desenhar() {
   escrever(rotuloImbe, "Imbé de Minas", valorDe(IMBE));
   ajustarRotulos();
   const outro = resposta(estado.cidade, i);
-  $("escolhido").textContent = estado.cidade === IMBE ? "" : `${MUNICIPIOS[estado.cidade].nome}: ${outro ? p.frase(outro) : "sem dado"}`;
+  $("escolhido").textContent = estado.cidade === IMBE ? "" : `${LUGARES[estado.cidade].nome}: ${outro ? p.frase(outro) : "sem dado"}`;
   $("agora").setAttribute("aria-pressed", estado.seguir);
   $("legenda").innerHTML = p.legenda
     .map((t, n) => `<span><i style="background:${(p.cores || CORES)[n]}"></i>${t} (${conta[n]})</span>`).join("")
@@ -276,7 +297,7 @@ function desenhar() {
   $("fraseDia").textContent = fraseDoDia(i);
   // no celular, o que se toca no mapa aparece num cartão sobre ele
   const r = resposta(estado.cidade, i);
-  $("cartaoMapa").innerHTML = `<span><b>${MUNICIPIOS[estado.cidade].nome}</b>${r ? estado.pergunta.frase(r) : "Sem dado para essa hora"}</span><em style="background:${corDe(r)}"></em><strong>Ver previsão ›</strong>`;
+  $("cartaoMapa").innerHTML = `<span><b>${LUGARES[estado.cidade].nome}</b>${r ? estado.pergunta.frase(r) : "Sem dado para essa hora"}</span><em style="background:${corDe(r)}"></em><strong>Ver previsão ›</strong>`;
   desenharDetalhe();
 }
 
@@ -291,9 +312,9 @@ function ranking(p, i) {
 }
 
 function fraseDoDia(i, hora = estado.hora) {
-  const r = estado.dados && i >= 0 ? Regras.resumoDia(estado.dados.series[estado.cidade], i) : null;
+  const r = estado.dados && i >= 0 ? Regras.resumoDia(serieDe(estado.cidade), i) : null;
   if (!r) return "";
-  const nome = MUNICIPIOS[estado.cidade].nome;
+  const nome = LUGARES[estado.cidade].nome;
   const dia = estado.dia === 0 ? "hoje" : nomeDia(dataDoDia(estado.dia), false);
   const calor = r.max >= 32 ? "calor, " : "";
   let chuva = r.prob >= 40 ? `chance de pancada (${r.prob}%)`
@@ -312,7 +333,7 @@ const celula = (c, t) => (c === null || t === null || c === undefined ? "–" : 
 // temperatura em linha e chuva em barras, hora a hora
 function abaHoras(n, i) {
   if (i < 0) return "<p>Sem dado para essa hora.</p>";
-  const s = estado.dados.series[n];
+  const s = serieDe(n);
   const horas = [...Array(24).keys()].map((k) => i + k).filter((k) => k + 1 < s.temp.length && s.temp[k] !== null);
   if (horas.length < 2) return "<p>Sem dado para essa hora.</p>";
   const temps = horas.map((k) => s.temp[k]);
@@ -332,6 +353,7 @@ function abaHoras(n, i) {
 
 // no modelo combinado, máxima e mínima vêm de um modelo e a chuva de outro
 function diaDoModelo(d, k, campo) {
+  if (d.distrito) return d.daily[campo][k]; // o distrito já vem com o "Melhor para a região"
   const fonte = campo === "precipitation_sum" ? MODELO_CHUVA : MODELO_TEMP;
   const v = estado.modelo === "best_match" ? d.daily[campo][k]
     : d.modelos.daily[`${campo}_${estado.modelo === "combinado" ? fonte : estado.modelo}`]?.[k];
@@ -350,7 +372,7 @@ const RUMOS = ["norte", "nordeste", "leste", "sudeste", "sul", "sudoeste", "oest
 const hhmm = (iso) => iso.slice(11, 16);
 
 function chanceHoje(n, dia) {
-  const p = estado.dados?.series[n].prob.slice(inicioHoje() + 1, inicioHoje() + 25).filter((v) => v !== null);
+  const p = (estado.dados && serieDe(n))?.prob.slice(inicioHoje() + 1, inicioHoje() + 25).filter((v) => v !== null);
   return p?.length ? Math.max(...p) : dia.precipitation_probability_max[0];
 }
 
@@ -365,7 +387,7 @@ function quadroAgora(d, n) {
     ["Pôr do sol", hhmm(dia.sunset[0])],
   ];
   if (d.mes !== null && estado.dados) {
-    const s = estado.dados.series[n];
+    const s = serieDe(n);
     const hojeAte = s.chuva.slice(inicioHoje() + 1, inicioHoje() + agoraSP().hora + 1);
     const nomeMes = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, month: "long" }).format(new Date());
     itens.splice(1, 0, [`Chuva em ${nomeMes}`, mm(somaMm([d.mes, ...hojeAte]))]);
@@ -376,13 +398,20 @@ function quadroAgora(d, n) {
     <div class="itens">${itens.map(([t, v]) => `<div><span>${t}</span><b>${v}</b></div>`).join("")}</div>`;
 }
 
+// diz de onde é o número quando o lugar escolhido é um distrito
+function avisoDistrito(d, n) {
+  if (n < N) return "";
+  const cidade = MUNICIPIOS[pai(n)].nome;
+  return `<small class="distrito">Distrito de ${cidade}${d.distrito ? "" : " · mostrando a previsão da sede"}</small>`;
+}
+
 function abaModelos(d, n) {
   const comp = d.modelos.daily;
   const datas = comp.time.slice(0, 3);
   const linhas = MODELOS.slice(2).map((mo) => [mo.nome, datas.map((_, k) =>
     celula(comp[`precipitation_sum_${mo.id}`][k], comp[`temperature_2m_max_${mo.id}`][k]))]);
   if (d.yr) linhas.push(["Yr (Noruega) *", datas.map((t) => celula(d.yr[t]?.mm ?? null, d.yr[t]?.max ?? null))]);
-  return `<table><tr><th>Chuva · máx</th>${datas.map((t) => `<th>${nomeDia(t)}</th>`).join("")}</tr>${linhas.map(([nome, c]) =>
+  return `${n < N ? "" : `<p class="nota">Comparação da sede de ${MUNICIPIOS[pai(n)].nome}.</p>`}<table><tr><th>Chuva · máx</th>${datas.map((t) => `<th>${nomeDia(t)}</th>`).join("")}</tr>${linhas.map(([nome, c]) =>
     `<tr><td>${nome}</td>${c.map((x) => `<td>${x}</td>`).join("")}</tr>`).join("")}</table>
     <p class="nota">Quanto mais parecidos, mais confiável. ${d.yr ? "* Yr: hoje só conta as horas que faltam. Dados do MET Norway." : "O Yr não respondeu agora."}</p>
     ${n === IMBE ? `<p class="nota"><a href="${YR_IMBE}" target="_blank" rel="noopener">Abrir Imbé de Minas no Yr</a></p>` : ""}`;
@@ -412,7 +441,7 @@ const CARTOES = {
 
 function perguntasNoCelular(n, i) {
   return [...PERGUNTAS, ...ROCA].map((p) => {
-    const r = p.regra(estado.dados.series[n], i, n);
+    const r = p.regra(serieDe(n), i, n);
     const [nome, desenho] = CARTOES[p.id];
     const veredito = !r ? "Sem dado" : r.tarde ? "Já é tarde hoje" : p.legenda[r.nivel];
     const cor = r && !r.tarde ? CORES[r.nivel] : "var(--sem)";
@@ -424,7 +453,7 @@ function perguntasNoCelular(n, i) {
 }
 
 function cidadeNoCelular(d, n) {
-  const c = d.current, s = estado.dados.series[n];
+  const c = d.current, s = serieDe(n);
   const i = inicioHoje() + agoraSP().hora;
   // só a parte da chuva: máxima e mínima já estão logo acima
   const chuvaHoje = fraseDoDia(i, agoraSP().hora).replace(/^.*mínima de -?\d+°, /, "");
@@ -447,7 +476,7 @@ function cidadeNoCelular(d, n) {
       <span class="grau">${min(k)}°</span><i><em style="left:${pos(min(k))}%;right:${100 - pos(max(k))}%"></em></i><b class="grau">${max(k)}°</b></li>`;
   }).join("");
   return `<section class="heroi ${clima}">
-      <h2>${MUNICIPIOS[n].nome}</h2><p>${ceu(c.weather_code)}</p>
+      <h2>${LUGARES[n].nome}</h2><p>${avisoDistrito(d, n)}${ceu(c.weather_code)}</p>
       <div class="heroi-temp">${icone(c.weather_code, c.is_day, 72)}<span>${Math.round(s.temp[i] ?? c.temperature_2m)}°</span></div>
       <p>Máx ${max(0)}° · Mín ${min(0)}° · sensação ${Math.round(s.sens[i] ?? c.apparent_temperature)}°</p>
       <p class="heroi-frase">${frase}</p>
@@ -457,17 +486,17 @@ function cidadeNoCelular(d, n) {
     <section class="bloco"><h3>Agora</h3>${quadroAgora(d, n)}</section>
     <section class="bloco"><h3>No seu dia e na roça</h3><div class="perguntas">${perguntasNoCelular(n, i)}</div></section>
     <details class="bloco"${estado.verModelos ? " open" : ""}><summary>Comparar os modelos</summary>${abaModelos(d, n)}</details>
-    <p class="nota"><a href="historico.html?cidade=${MUNICIPIOS[n].cod}">Ver o histórico de ${MUNICIPIOS[n].nome}</a></p>`;
+    <p class="nota"><a href="historico.html?cidade=${MUNICIPIOS[pai(n)].cod}">Ver o histórico de ${MUNICIPIOS[pai(n)].nome}</a></p>`;
 }
 
 async function desenharDetalhe() {
   const n = estado.cidade;
-  const m = MUNICIPIOS[n];
+  const m = LUGARES[n];
   const i = indice();
   const r = resposta(n, i);
   const d = detalhes.get(n);
   const pronto = d && d !== "buscando";
-  let html = `<h2>${m.nome}</h2>
+  let html = `<h2>${m.nome}</h2>${pronto ? avisoDistrito(d, n) : ""}
     <div class="resposta" style="border-color:${corDe(r)}">${r ? estado.pergunta.frase(r) : "Sem dado para essa hora"}</div>`;
   if (pronto) html += quadroAgora(d, n);
   html += `<div class="abas">${[["horas", "24 horas"], ["dias", "7 dias"], ["modelos", "Modelos"]].map(([id, t]) =>
@@ -475,7 +504,7 @@ async function desenharDetalhe() {
   if (estado.aba === "horas") html += abaHoras(n, i);
   else if (pronto) html += estado.aba === "dias" ? abaDias(d) : abaModelos(d, n);
   else html += `<p>${d === null ? "Detalhes indisponíveis agora." : "Buscando detalhes…"}</p>`;
-  html += `<p class="nota"><a href="historico.html?cidade=${m.cod}">Ver o histórico de ${m.nome}</a></p>`;
+  html += `<p class="nota"><a href="historico.html?cidade=${MUNICIPIOS[pai(n)].cod}">Ver o histórico de ${MUNICIPIOS[pai(n)].nome}</a></p>`;
   // no celular nunca aparece o quadro do computador: enquanto atualiza, fica o que já estava na tela
   if (noCelular.matches && !(pronto && estado.dados)) {
     const jaMostra = $("detalhe").dataset.cidade === String(n) && $("detalhe").querySelector(".heroi");
@@ -503,12 +532,20 @@ async function desenharDetalhe() {
   if (detalhes.has(n)) return;
   detalhes.set(n, "buscando");
   try {
-    const [det, auto, noruega] = await Promise.all([publicado("previsao-detalhes.json"), publicado("previsao-best_match.json"), yr(m)]);
+    const c = pai(n); // o município: o do próprio lugar ou o do distrito
+    const [det, auto, noruega, dist] = await Promise.all([publicado("previsao-detalhes.json"), publicado("previsao-best_match.json"),
+      yr(MUNICIPIOS[c]), n < N ? null : publicado("previsao-distritos.json").catch(() => null)]);
     const agora = agoraSP();
-    const d = Regras.detalhe(det, auto, n, agora, DIAS);
+    let d = Regras.detalhe(det, auto, c, agora, DIAS);
     if (!d) throw new Error("previsão velha demais");
-    d.mes = agora.data.endsWith("-01") ? 0 : det.mesAte === ontem() ? det.mes?.[modeloDaChuva()]?.[n] ?? null : null;
+    d.mes = agora.data.endsWith("-01") ? 0 : det.mesAte === ontem() ? det.mes?.[modeloDaChuva()]?.[c] ?? null : null;
+    if (dist && dist.series.length === DISTRITOS.length) {
+      doDistrito = dist;
+      const proprio = Regras.detalheDistrito(d, dist.series[n - N], dist.horas, agora);
+      if (proprio) d = { ...proprio, mes: agora.data.endsWith("-01") ? 0 : dist.mesAte === ontem() ? dist.mes?.[n - N] ?? null : null };
+    }
     detalhes.set(n, { ...d, yr: noruega });
+    if (n >= N && estado.cidade === n) return desenhar(); // mapa, frase e perguntas passam a usar o ponto do distrito
   } catch {
     detalhes.set(n, null); // tenta de novo na próxima atualização
   }
@@ -563,13 +600,13 @@ function ajustarRotulos() {
 // mostra os nomes por ordem de importância; o que bater em outro fica escondido
 function esconderSobrepostos() {
   const svg = $("mapa");
-  const ordem = [rotuloImbe, nomes[estado.cidade], ...rotulos, ...nomes].filter(Boolean);
+  const ordem = [rotuloImbe, nomes[pai(estado.cidade)], ...rotulos, ...nomes].filter(Boolean);
   const perto = svg.classList.contains("perto");
   ordem.forEach((t) => t.classList.remove("oculto"));
-  nomes.forEach((t, n) => t && t.classList.toggle("escolhido", n === estado.cidade));
+  nomes.forEach((t, n) => t && t.classList.toggle("escolhido", n === pai(estado.cidade)));
   // primeiro lê todos os retângulos, depois muda as classes: evita recalcular a tela a cada nome
   const caixas = [...new Set(ordem)]
-    .filter((t) => perto || !t.parentNode.classList.contains("nomes") || t === nomes[estado.cidade])
+    .filter((t) => perto || !t.parentNode.classList.contains("nomes") || t === nomes[pai(estado.cidade)])
     .map((t) => [t, t.getBoundingClientRect()]);
   const usados = [];
   caixas.forEach(([t, c]) => {
@@ -727,17 +764,20 @@ function localizar(pedido) {
   if (pedido) avisar("Procurando…");
   navigator.geolocation.getCurrentPosition(({ coords }) => {
     const n = Regras.municipioDe(coords.latitude, coords.longitude, MUNICIPIOS);
-    if (n < 0) return avisar(`Você está fora do Leste Mineiro; mostrando ${MUNICIPIOS[estado.cidade].nome}.`);
+    if (n < 0) return avisar(`Você está fora do Leste Mineiro; mostrando ${LUGARES[estado.cidade].nome}.`);
     if (escolheu && !pedido) return;
-    avisar(`Você está em ${MUNICIPIOS[n].nome}.`);
+    // o município sai do contorno; o distrito, pelo ponto mais perto (o IBGE não dá o limite aqui)
+    const k = Regras.distritoPerto(coords.latitude, coords.longitude, MUNICIPIOS[n], DISTRITOS);
+    avisar(k < 0 ? `Você está em ${MUNICIPIOS[n].nome}.` : `Você está perto de ${DISTRITOS[k].nome}, ${MUNICIPIOS[n].nome}.`);
     esquecerFalhas();
-    estado.cidade = n;
+    estado.cidade = k < 0 ? n : N + k;
     desenhar();
   }, () => { if (pedido) avisar("Não consegui a localização. Confira a permissão do navegador."); },
   { timeout: 15000, maximumAge: 600000 });
 }
 
 montar();
+LUGARES.slice(N).forEach((d, k) => $("cidade").add(new Option(`${d.nome} · ${MUNICIPIOS[d.sede].nome}`, N + k)));
 comBusca($("cidade"));
 new ResizeObserver(() => ajustarRotulos()).observe($("mapa"));
 desenhar();

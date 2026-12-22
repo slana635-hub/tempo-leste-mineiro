@@ -230,7 +230,45 @@
     };
   }
 
-  const Regras = { detalhe, municipioDe, doMes, combinar, zoom, yrPorDia, LIMITES, FAIXAS, camada, guardaChuva, roupa, estrada, frio, chuvaNaHora, cafe, pulverizar, regar, resumoDia };
+  // a série do distrito pode ter sido buscada em outro horário: casa pela hora
+  function alinhar(serie, de, para) {
+    const onde = new Map(de.map((h, i) => [h, i]));
+    return Object.fromEntries(Object.entries(serie).map(([c, v]) => [c, para.map((h) => v[onde.get(h)] ?? null)]));
+  }
+
+  // o quadro do distrito parte do da sede (UV, sol e ícone do dia) e troca o que é do próprio ponto
+  function detalheDistrito(base, s, horas, agora) {
+    const i = horas.indexOf(`${agora.data}T${String(agora.hora).padStart(2, "0")}:00`);
+    if (i < 0 || s.temp[i] === null) return null;
+    const doDia = (campo, k, conta) => {
+      const v = s[campo].filter((x, j) => x !== null && horas[j].startsWith(base.daily.time[k]));
+      return v.length ? conta(v) : base.daily[
+        { temp: "temperature_2m_max", chuva: "precipitation_sum", prob: "precipitation_probability_max" }[campo]][k];
+    };
+    const por = (campo, conta) => base.daily.time.map((_, k) => doDia(campo, k, conta));
+    return {
+      ...base, distrito: true,
+      current: { temperature_2m: s.temp[i], apparent_temperature: s.sens[i], relative_humidity_2m: s.umid[i],
+        wind_speed_10m: s.vento[i], wind_direction_10m: s.dir[i], weather_code: s.ceu[i], is_day: s.dia[i] },
+      daily: { ...base.daily,
+        temperature_2m_max: por("temp", (v) => Math.max(...v)), temperature_2m_min: por("temp", (v) => Math.min(...v)),
+        precipitation_sum: por("chuva", (v) => Math.round(v.reduce((a, b) => a + b, 0) * 10) / 10),
+        precipitation_probability_max: por("prob", (v) => Math.max(...v)) },
+      proximas: { ceu: s.ceu.slice(i, i + 24), dia: s.dia.slice(i, i + 24) },
+    };
+  }
+
+  // dentro do município, o ponto mais perto: a sede (-1) ou um dos distritos dele
+  function distritoPerto(lat, lon, sede, distritos) {
+    const longe = (p) => Math.hypot(p.lat - lat, (p.lon - lon) * Math.cos((lat * Math.PI) / 180));
+    let melhor = -1, menor = longe(sede);
+    distritos.forEach((d, k) => {
+      if (d.mun === sede.cod && longe(d) < menor) { melhor = k; menor = longe(d); }
+    });
+    return melhor;
+  }
+
+  const Regras = { alinhar, detalheDistrito, distritoPerto, detalhe, municipioDe, doMes, combinar, zoom, yrPorDia, LIMITES, FAIXAS, camada, guardaChuva, roupa, estrada, frio, chuvaNaHora, cafe, pulverizar, regar, resumoDia };
   if (typeof module !== "undefined") module.exports = Regras;
   else global.Regras = Regras;
 })(this);

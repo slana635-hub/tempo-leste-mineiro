@@ -18,7 +18,7 @@
     lista.id = `${select.id}-opcoes`;
     lista.setAttribute("role", "listbox");
     lista.hidden = true;
-    Object.entries({ type: "search", role: "combobox", autocomplete: "off", placeholder: "Pesquisar município",
+    Object.entries({ type: "search", role: "combobox", autocomplete: "off", placeholder: select.id === "cidade" ? "Município ou distrito" : "Pesquisar município",
       "aria-label": "Pesquisar município", "aria-controls": lista.id, "aria-expanded": "false" })
       .forEach(([k, v]) => campo.setAttribute(k, v));
     // no celular a pesquisa toma a tela: o botão fecha sem escolher

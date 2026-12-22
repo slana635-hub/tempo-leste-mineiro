@@ -381,7 +381,7 @@ footer::after { content: " · Desenvolvido por Sinézio Lana"; font-weight: 600;
   .bloco .atual { display: none; }
   .bloco summary { cursor: pointer; font-weight: 600; min-height: 28px; }
 }
-@media (max-height: 720px) and (min-width: 901px) and (max-width: 1150px) { aside .curva { max-height: 105px; } }
+@media (max-height: 720px) and (min-width: 901px) and (max-width: 1150px) { aside .curva { max-height: 92px; } aside .distrito { font-size: 12px; } }
 @media (max-width: 900px) { body { min-height: 100dvh; } }
 
 /* celular, tela do mapa: o mapa ocupa a tela, o cartão e o tempo ficam ao alcance do polegar */
@@ -476,3 +476,4 @@ nav .busca { width: 280px; }
 ::view-transition-old(*), ::view-transition-new(*) { height: 100%; object-fit: none; object-position: top left; overflow: clip; }
 ::view-transition-old(root), ::view-transition-new(root) { height: auto; object-fit: fill; }
 .carregando { min-height: 60dvh; display: flex; align-items: center; justify-content: center; color: var(--fraco); }
+.distrito { display: block; font-size: 13px; opacity: .85; }

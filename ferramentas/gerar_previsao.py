@@ -18,6 +18,8 @@ MODELOS = ["best_match", "ecmwf_ifs025", "gfs_seamless", "icon_seamless"]
 ARQUIVOS = [f"previsao-{m}.json" for m in MODELOS] + ["previsao-detalhes.json"]
 DIAS = 7
 VALIDADE = timedelta(hours=2, minutes=50)
+VALIDADE_DISTRITOS = timedelta(hours=5, minutes=50)  # distritos a cada 6 h, pela cota
+ARQUIVO_DISTRITOS = "previsao-distritos.json"
 PAUSA = 65  # a cota por minuto não aguenta dois pedidos de 145 municípios seguidos
 HORA = {"chuva": "precipitation", "prob": "precipitation_probability", "temp": "temperature_2m",
         "sens": "apparent_temperature", "umid": "relative_humidity_2m", "vento": "wind_speed_10m"}
@@ -39,7 +41,7 @@ def baixar_site(nome):
         return None
 
 
-def gerar(saida, cidades, pedir=pedir_api, baixar=baixar_site, agora=None, esperar=time.sleep):
+def gerar(saida, cidades, pedir=pedir_api, baixar=baixar_site, agora=None, esperar=time.sleep, distritos=()):
     # o Brasil não tem horário de verão desde 2019: UTC-3 basta
     agora = agora or datetime.now(timezone(timedelta(hours=-3))).replace(tzinfo=None)
     hoje = agora.date().isoformat()
@@ -49,20 +51,59 @@ def gerar(saida, cidades, pedir=pedir_api, baixar=baixar_site, agora=None, esper
     antes = {n: baixar(n) for n in ARQUIVOS}
     if any(a is None for a in antes.values()) or any(
             len(antes[n]["series"]) != len(cidades) for n in ARQUIVOS[:-1]):
-        antes = {}
+        reserva, antes = {n: a for n, a in antes.items() if a is not None}, {}
+    else:
+        reserva = {}
     det = antes.get("previsao-detalhes.json", {})
-    novos = dict(antes)
+    novos = dict(antes or reserva)
     feitos = 0
 
-    def buscar(params):
+    def buscar(params, locais=cidades):
         nonlocal feitos
         if feitos:
             esperar(PAUSA)
         feitos += 1
-        resp = pedir({**onde, **params})
-        if not isinstance(resp, list) or len(resp) != len(cidades):
+        resp = pedir({**onde, "latitude": ",".join(str(c["lat"]) for c in locais),
+                      "longitude": ",".join(str(c["lon"]) for c in locais), **params})
+        if not isinstance(resp, list) or len(resp) != len(locais):
             raise ValueError("resposta incompleta")
         return resp
+
+    def somar_mes(params, chave, locais):
+        resp = buscar({**params, "daily": "precipitation_sum", "past_days": agora.day - 1, "forecast_days": 1}, locais)
+        return [round(sum(x or 0 for x in r["daily"][chave][:-1]), 1) for r in resp]
+
+    # os distritos vêm num arquivo à parte: falha aqui não mexe na previsão dos municípios
+    def gerar_distritos(consultar):
+        antigo = baixar(ARQUIVO_DISTRITOS)
+        if antigo and len(antigo["series"]) != len(distritos):
+            antigo = None
+        atual = antigo
+        try:
+            velho = not antigo or quando - antigo["quando"] >= VALIDADE_DISTRITOS.total_seconds() * 1000 \
+                or antigo["horas"][48][:10] != hoje
+            if consultar and velho:
+                campos = {**HORA, **AGORA}
+                resp = buscar({"hourly": ",".join(campos.values()), "past_days": 2, "forecast_days": DIAS + 1,
+                               "models": "ecmwf_ifs025,icon_seamless"}, distritos)
+                series = []
+                for r in resp:
+                    h = r["hourly"]
+                    serie = {}
+                    for k, v in campos.items():
+                        ecmwf, icon = h[f"{v}_ecmwf_ifs025"], h[f"{v}_icon_seamless"]
+                        # chuva do ECMWF e o resto do ICON, como no "Melhor para a região"
+                        serie[k] = ecmwf if k in ("chuva", "prob") else [a if a is not None else b for a, b in zip(icon, ecmwf)]
+                    series.append(serie)
+                atual = {"quando": quando, "horas": resp[0]["hourly"]["time"], "series": series,
+                         "mes": (antigo or {}).get("mes"), "mesAte": (antigo or {}).get("mesAte")}
+            if consultar and atual and atual.get("mesAte") != ontem:
+                mes = somar_mes({"models": "ecmwf_ifs025"}, "precipitation_sum", distritos) if agora.day > 1 else [0] * len(distritos)
+                atual = {**atual, "mes": mes, "mesAte": ontem}
+        except (OSError, ValueError, KeyError) as e:
+            print(f"falha nos distritos: {e}")
+        if atual:
+            (Path(saida) / ARQUIVO_DISTRITOS).write_text(json.dumps(atual, separators=(",", ":")), encoding="utf-8")
 
     def salvar():
         Path(saida).mkdir(parents=True, exist_ok=True)
@@ -105,14 +146,21 @@ def gerar(saida, cidades, pedir=pedir_api, baixar=baixar_site, agora=None, esper
     except (OSError, ValueError, KeyError) as e:
         print(f"falha na previsão: {e}")
         salvar()
+        if distritos:
+            gerar_distritos(consultar=False)
         return False
     salvar()
+    if distritos:
+        gerar_distritos(consultar=True)
     print("previsão buscada" if not fresca else "previsão do ar ainda vale")
     return True
 
 
 if __name__ == "__main__":
     projeto = Path(sys.argv[2] if len(sys.argv) > 2 else ".")
-    texto = (projeto / "municipios.js").read_text(encoding="utf-8")
-    cidades = json.loads(texto[texto.index("[", texto.index("MUNICIPIOS")):texto.rindex("]") + 1])
-    sys.exit(0 if gerar(Path(sys.argv[1]), cidades) else 1)
+    def lista(arquivo, nome):
+        texto = (projeto / arquivo).read_text(encoding="utf-8")
+        return json.loads(texto[texto.index("[", texto.index(nome)):texto.rindex("]") + 1])
+
+    ok = gerar(Path(sys.argv[1]), lista("municipios.js", "MUNICIPIOS"), distritos=lista("distritos.js", "DISTRITOS"))
+    sys.exit(0 if ok else 1)
