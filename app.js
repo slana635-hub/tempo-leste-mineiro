@@ -595,7 +595,7 @@ function montar() {
   MUNICIPIOS.forEach((m, n) => {
     const p = no("path", { d: m.d });
     p.appendChild(no("title", {}));
-    p.onclick = () => { esquecerFalhas(); estado.cidade = n; desenhar(); };
+    p.onclick = () => { esquecerFalhas(); escolheu = true; estado.cidade = n; desenhar(); };
     formas.push(svg.appendChild(p));
     $("cidade").add(new Option(m.nome, n));
   });
@@ -653,16 +653,36 @@ function montar() {
     $("play").textContent = "❚❚";
     estado.tocando = setInterval(avancar, 500);
   };
-  $("cidade").onchange = (e) => { esquecerFalhas(); estado.cidade = Number(e.target.value); desenhar(); };
+  $("aqui").onclick = () => localizar(true);
+  $("cidade").onchange = (e) => { esquecerFalhas(); escolheu = true; estado.cidade = Number(e.target.value); desenhar(); };
   $("agora").onclick = () => { parar(); estado.seguir = true; acompanharHora(); desenhar(); carregar(); };
   $("atualizar").onclick = () => carregar(true);
   setInterval(() => { if (!document.hidden) { carregar(); desenhar(); } }, 60 * 1000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) carregar(); });
 }
 
+// abre na cidade onde a pessoa está. A conta é feita aqui no aparelho: a localização não é enviada a lugar nenhum
+let escolheu = false; // quem já escolheu uma cidade não é trocado quando a localização chega
+function localizar(pedido) {
+  const avisar = (t) => { $("localAviso").textContent = t; };
+  if (!navigator.geolocation) return avisar(pedido ? "Este navegador não informa a localização." : "");
+  if (pedido) avisar("Procurando…");
+  navigator.geolocation.getCurrentPosition(({ coords }) => {
+    const n = Regras.municipioDe(coords.latitude, coords.longitude, MUNICIPIOS);
+    if (n < 0) return avisar(`Você está fora do Leste Mineiro; mostrando ${MUNICIPIOS[estado.cidade].nome}.`);
+    if (escolheu && !pedido) return;
+    avisar(`Você está em ${MUNICIPIOS[n].nome}.`);
+    esquecerFalhas();
+    estado.cidade = n;
+    desenhar();
+  }, () => { if (pedido) avisar("Não consegui a localização. Confira a permissão do navegador."); },
+  { timeout: 15000, maximumAge: 600000 });
+}
+
 montar();
 new ResizeObserver(() => ajustarRotulos()).observe($("mapa"));
 desenhar();
 carregar();
+localizar(false);
 ["v1", "v2"].forEach((v) => localStorage.removeItem(`tempo-leste-${v}`));
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js");

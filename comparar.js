@@ -47,7 +47,8 @@ function faixas() {
 function tela(id) {
   const svg = $(id);
   svg.replaceChildren();
-  const { width: L, height: A } = svg.getBoundingClientRect();
+  // escondido numa aba não tem tamanho: desenha num provisório e refaz ao aparecer
+  const r = svg.getBoundingClientRect(), L = r.width || 360, A = r.height || 240;
   svg.setAttribute("viewBox", `0 0 ${L} ${A}`);
   const no = (tipo, attrs, texto) => {
     const e = document.createElementNS("http://www.w3.org/2000/svg", tipo);

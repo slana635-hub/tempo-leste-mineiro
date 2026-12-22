@@ -291,3 +291,37 @@ dialog#caixaDados::backdrop { background: rgba(0, 0, 0, .55); }
 #caixaDados label { flex-basis: 100%; }
 #caixaDados input { flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--fundo); border: 1px solid var(--borda); border-radius: 8px; padding: 6px 10px; }
 #caixaDados output { display: block; margin: 0 0 12px; min-height: 1.35em; }
+
+#aqui { font-size: 12px; padding: 3px 10px; align-self: flex-start; }
+#localAviso:empty { display: none; }
+
+/* celular: abas, filtros em uma linha que desliza com o dedo, menos altura */
+.abas-celular { display: none; }
+@media (max-width: 900px) {
+  .fora-da-aba { display: none !important; }
+  .abas-celular { display: flex; gap: 4px; position: sticky; top: 0; z-index: 3; padding: 6px 0; background: var(--fundo); }
+  .abas-celular button { flex: 1; padding: 8px 6px; font-weight: 600; white-space: nowrap; }
+  .titulo { flex: 1 1 0; min-width: 0; }
+  h1 { font-size: 18px; }
+  #grupos, #opcoes, #meses, #dias { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; min-width: 0; }
+  #grupos > *, #opcoes > *, #meses > *, #dias > * { flex: none; }
+  body > nav { min-width: 0; }
+  body > nav[aria-label="O que ver no mapa"] { flex-direction: column; align-items: stretch; gap: 6px; }
+  body:has(#gCalor) > nav[aria-label="Período"], body:has(#principal) > nav[aria-label="Filtros"] { gap: 6px; }
+  #meses { flex-basis: 100%; }
+  #indicadores .indicador:first-child { grid-column: 1 / -1; }
+  #indicadores { gap: 6px; }
+  .indicador b { font-size: 18px; }
+  .indicador small { min-height: 0; }
+  #respostas { gap: 6px; }
+  #respostas .indicador { padding: 6px 10px; }
+  #respostas b { font-size: 20px; }
+  .painel svg { height: 320px; }
+  .painel #gCalor { height: 420px; }
+}
+@media (max-width: 900px) { select#local { max-width: 190px; } }
+@media (max-width: 900px) {
+  #origem { order: 7; }
+  .abas-celular button { min-width: 0; padding: 8px 2px; }
+  body:has(#principal[hidden]) .abas-celular, body:has(#principal[hidden]) #respostas { display: none !important; }
+}

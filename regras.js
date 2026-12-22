@@ -183,7 +183,35 @@
     return { nivel: FAIXAS.mes.filter((v) => valor >= v).length, valor };
   }
 
-  const Regras = { doMes, combinar, zoom, yrPorDia, LIMITES, FAIXAS, camada, guardaChuva, roupa, estrada, frio, chuvaNaHora, cafe, pulverizar, regar, resumoDia };
+  // em que município está o ponto: converte para o desenho do mapa e testa o contorno. -1 = fora da região
+  function municipioDe(lat, lon, lista) {
+    // a escala do desenho sai das próprias sedes, usando o par mais distante para errar menos
+    const reta = (grau, px) => {
+      const ord = [...lista].sort((a, b) => a[grau] - b[grau]);
+      const a = ord[0], b = ord[ord.length - 1];
+      return (v) => a[px] + ((v - a[grau]) * (b[px] - a[px])) / (b[grau] - a[grau]);
+    };
+    const x = reta("lon", "x")(lon), y = reta("lat", "y")(lat);
+    const aneis = lista.map((m) => m.d.split("Z").filter(Boolean)
+      .map((anel) => anel.slice(1).split("L").map((s) => s.split(" ").map(Number))));
+    const dentro = aneis.findIndex((contorno) => contorno.reduce((achou, p) => {
+      for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+        const [a, b] = p[i], [c, d] = p[j];
+        if (b > y !== d > y && x < ((c - a) * (y - b)) / (d - b) + a) achou = !achou;
+      }
+      return achou;
+    }, false));
+    if (dentro >= 0) return dentro;
+    // o contorno é simplificado: quem está colado na divisa ainda conta
+    const perto = (contorno) => contorno.some((p) => p.some(([a, b], i) => {
+      const [c, d] = p[(i + 1) % p.length];
+      const t = Math.max(0, Math.min(1, ((x - a) * (c - a) + (y - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2 || 1)));
+      return Math.hypot(a + t * (c - a) - x, b + t * (d - b) - y) < 0.5;
+    }));
+    return aneis.findIndex(perto);
+  }
+
+  const Regras = { municipioDe, doMes, combinar, zoom, yrPorDia, LIMITES, FAIXAS, camada, guardaChuva, roupa, estrada, frio, chuvaNaHora, cafe, pulverizar, regar, resumoDia };
   if (typeof module !== "undefined") module.exports = Regras;
   else global.Regras = Regras;
 })(this);

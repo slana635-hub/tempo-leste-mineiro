@@ -1,6 +1,6 @@
 // Rede primeiro; sem internet, abre a última cópia da página (a previsão fica no localStorage).
-const CASCA = "casca-v22";
-const ARQUIVOS = ["./", "index.html", "historico.html", "historico.js", "historico-regras.js", "historico-tela.js", "botao.js", "estimativas.js", "comparar.html", "comparar.js", "comparacao.js", "estilo.css", "app.js", "icones.js", "regras.js", "municipios.js", "manifest.webmanifest", "icone-192.png", "icone-512.png"];
+const CASCA = "casca-v24";
+const ARQUIVOS = ["./", "index.html", "historico.html", "historico.js", "historico-regras.js", "historico-tela.js", "botao.js", "celular.js", "estimativas.js", "comparar.html", "comparar.js", "comparacao.js", "estilo.css", "app.js", "icones.js", "regras.js", "municipios.js", "manifest.webmanifest", "icone-192.png", "icone-512.png"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CASCA).then((c) => c.addAll(ARQUIVOS))));
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((nomes) => Promise.all(nomes.filter((n) => n !== CASCA).map((n) => caches.delete(n))))));
 self.addEventListener("fetch", (e) => {
