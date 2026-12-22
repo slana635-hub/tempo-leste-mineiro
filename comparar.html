@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Posso confiar? · Tempo no Leste Mineiro</title>
+<meta name="theme-color" content="#176ea7">
+<link rel="icon" href="icone-192.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>
+  <div class="titulo">
+    <h1>Posso confiar na previsão?</h1>
+    <p id="status"></p>
+  </div>
+  <p id="fraseDia"></p>
+  <nav class="paginas" aria-label="Páginas"><a href="index.html">Previsão</a><a href="historico.html">Histórico</a><a href="comparar.html" aria-current="page">Previsto × medido</a></nav>
+</header>
+
+<nav aria-label="Filtros">
+  <div id="antes" role="group" aria-label="Antecedência">
+    <button type="button" value="1">Aviso de 1 dia antes</button>
+    <button type="button" value="3">Aviso de 3 dias antes</button>
+  </div>
+  <label for="ano">Ver o mês</label>
+  <select id="mes" aria-label="Mês"></select>
+  <select id="ano"></select>
+  <button id="modelos" type="button" aria-pressed="false">Comparar modelos</button>
+</nav>
+
+<div id="respostas"></div>
+
+<main class="painel confianca" id="principal">
+  <section class="cartao grande">
+    <h2 id="tDias"></h2>
+    <p class="nota">Azul: o que choveu. Laranja: o que foi previsto. Embaixo: <b class="bom">✓ avisou e choveu</b> · <b class="ruim">✕ não avisou</b> · <b class="falso">○ avisou e não choveu</b>.</p>
+    <svg id="gChuva"></svg>
+    <p class="nota">Máxima do dia. Linha azul: medida. Linha laranja: prevista.</p>
+    <svg id="gTemp"></svg>
+  </section>
+  <section class="cartao">
+    <h2>Quando prevê tanto, o que costuma cair?</h2>
+    <p class="nota">Contando todos os dias comparados.</p>
+    <table id="tFaixas"></table>
+    <p class="nota" id="nFaixas"></p>
+  </section>
+</main>
+
+<main class="painel confianca" id="detalhes" hidden>
+  <section class="cartao"><h2>Chuva</h2><p class="nota">Dia de chuva: 1 mm ou mais.</p><table id="tChuva"></table></section>
+  <section class="cartao"><h2>Temperatura</h2><p class="nota">Erro médio por dia.</p><table id="tTemp"></table></section>
+</main>
+
+<footer>Medições: INMET, estação A554. Vale para o ponto da estação de Caratinga; para Imbé é um indício. Chuva: modelo ECMWF. Temperatura: ICON. São os que a previsão usa.</footer>
+
+<script src="comparacao.js"></script>
+<script src="comparar.js"></script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+name: Coletar e publicar
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "7,27,47 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Coletar a última hora da estação
+        run: python3 -I ferramentas/atualizar_estacao.py sem-pasta .
+      - name: Guardar o que mudou
+        run: |
+          git config user.name "coleta automática"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add historico.js comparacao.js dados-inmet
+          git diff --cached --quiet || git commit -m "Coleta da estação"
+          git push
+      - name: Separar os arquivos do site
+        run: |
+          mkdir _site
+          cp *.html *.js *.css *.webmanifest *.png _site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
+      - name: Avisar se a coleta falhou
+        run: |
+          tail -n 1 dados-inmet/coletor.log
+          ! tail -n 1 dados-inmet/coletor.log | grep -q falha

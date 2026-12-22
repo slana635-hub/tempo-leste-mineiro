@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Histórico · Tempo no Leste Mineiro</title>
+<meta name="theme-color" content="#176ea7">
+<link rel="icon" href="icone-192.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>
+  <div class="titulo">
+    <h1>Histórico de chuva e temperatura</h1>
+    <p id="status" role="status">Estação de Caratinga</p>
+  </div>
+  <p id="fraseDia"></p>
+  <nav class="paginas" aria-label="Páginas"><a href="index.html">Previsão</a><a href="historico.html" aria-current="page">Histórico</a><a href="comparar.html">Previsto × medido</a></nav>
+</header>
+
+<nav aria-label="Período">
+  <label for="local">Local</label>
+  <select id="local"></select>
+  <label for="ano">Ano</label>
+  <select id="ano"></select>
+  <div id="meses" role="group" aria-label="Mês"></div>
+  <button id="atualizarDados" type="button">Atualizar dados</button>
+</nav>
+
+<div id="indicadores"></div>
+
+<main class="painel">
+  <section class="cartao"><h2 id="tChuva"></h2><p class="nota" id="nChuva"></p><svg id="gChuva"></svg></section>
+  <section class="cartao"><h2 id="tTemp"></h2><p class="nota" id="nTemp"></p><svg id="gTemp"></svg></section>
+  <section class="cartao"><h2>Chuva por ano</h2><p class="nota">Toque numa barra para ver o ano. Barra clara: ano com menos de 80% dos dias medidos.</p><svg id="gAnos"></svg></section>
+  <section class="cartao"><h2>Chuva mês a mês, todos os anos</h2><p class="nota">Quanto mais forte o azul, mais choveu. Vazio: sem medição suficiente.</p><svg id="gCalor"></svg></section>
+</main>
+
+<footer id="rodape"></footer>
+
+<dialog id="caixaDados" aria-labelledby="tDados">
+  <h2 id="tDados">Atualizar os dados da estação</h2>
+  <div class="acoes">
+    <button id="agora" type="button">Atualizar agora</button>
+    <p class="nota">Busca a última hora medida, o arquivo mensal e o que houver do BDMEP em Downloads.</p>
+    <form id="fPedir">
+      <label for="email">Dias que faltam: pedir ao INMET</label>
+      <input id="email" name="email" type="email" required placeholder="seu e-mail">
+      <button>Pedir</button>
+    </form>
+    <form id="fBaixar">
+      <label for="link">Chegou o aviso de conclusão? Cole o link do arquivo</label>
+      <input id="link" name="link" type="url" required placeholder="https://…inmet.gov.br/…">
+      <button>Baixar e incluir</button>
+    </form>
+  </div>
+  <output role="status"></output>
+  <button class="fechar" type="button">Fechar</button>
+</dialog>
+
+<script src="municipios.js"></script>
+<script src="historico.js"></script>
+<script src="estimativas.js"></script>
+<script src="historico-regras.js"></script>
+<script src="historico-tela.js"></script>
+<script src="botao.js"></script>
+</body>
+</html>

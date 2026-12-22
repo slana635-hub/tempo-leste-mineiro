@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tempo no Leste Mineiro</title>
+<meta name="theme-color" content="#176ea7">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-192.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>
+  <div class="titulo">
+    <h1>Tempo no Leste Mineiro</h1>
+    <p id="status" role="status">Carregando a previsão…</p>
+  </div>
+  <p id="fraseDia"></p>
+  <nav class="paginas" aria-label="Páginas"><a href="index.html" aria-current="page">Previsão</a><a href="historico.html">Histórico</a><a href="comparar.html">Previsto × medido</a></nav>
+  <button id="atualizar" type="button">Atualizar</button>
+</header>
+
+<nav aria-label="O que ver no mapa">
+  <div id="grupos" role="group" aria-label="Assunto"></div>
+  <div id="opcoes" role="group" aria-label="Opção"></div>
+</nav>
+
+<main>
+  <section class="cartao">
+    <div class="controles">
+      <div id="dias" role="group" aria-label="Dia"></div>
+      <div class="tempo">
+        <button id="play" type="button" aria-label="Animar as horas">▶</button>
+        <input id="hora" type="range" min="0" max="23" aria-label="Hora">
+        <output id="rotuloHora" for="hora"></output>
+        <button id="agora" type="button">Agora</button>
+      </div>
+    </div>
+    <div class="quadro">
+      <div class="lateral">
+        <p id="resumo"></p>
+        <p id="escolhido" role="status"></p>
+        <div id="legenda"></div>
+        <p id="ranking"></p>
+        <p id="criterio"></p>
+        <label for="modelo">Modelo de previsão</label>
+        <select id="modelo"></select>
+        <p id="origem" class="nota"></p>
+      </div>
+      <div class="palco">
+        <svg id="mapa" role="img" aria-label="Mapa dos municípios do Leste Mineiro"></svg>
+        <div class="lupa">
+          <button id="mais" type="button" aria-label="Aproximar">+</button>
+          <button id="menos" type="button" aria-label="Afastar">−</button>
+          <button id="inteiro" type="button" aria-label="Ver o mapa inteiro">⤢</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="cartao">
+    <label for="cidade">Município</label>
+    <select id="cidade"></select>
+    <div id="detalhe"></div>
+  </aside>
+</main>
+
+<footer>
+  Previsão de modelo, não é medição na sua rua. Dados: <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a> (CC BY 4.0)
+  e <a href="https://www.met.no/" rel="noopener">MET Norway</a>. Contornos: IBGE.
+</footer>
+
+<script src="municipios.js"></script>
+<script src="regras.js"></script>
+<script src="icones.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

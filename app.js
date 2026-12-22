@@ -1,0 +1,668 @@
+const API = "https://api.open-meteo.com/v1/forecast";
+const FUSO = "America/Sao_Paulo";
+const CACHE = "tempo-leste-v4";
+const MODELO_TEMP = "icon_seamless", MODELO_CHUVA = "ecmwf_ifs025"; // vencedores na estação de Caratinga
+const MODELOS = [
+  { id: "combinado", nome: "Melhor para a região" },
+  { id: "best_match", nome: "Automático (recomendado)" },
+  { id: "ecmwf_ifs025", nome: "ECMWF (europeu)" },
+  { id: "gfs_seamless", nome: "GFS (americano)" },
+  { id: "icon_seamless", nome: "ICON (alemão)" },
+];
+const VALIDADE = 3 * 60 * 60 * 1000; // a cota gratuita conta um pedido por município
+const DIAS = 7;
+const CORES = ["var(--verde)", "var(--amarelo)", "var(--vermelho)"];
+const AZUIS = ["var(--c0)", "var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)"];
+const IMBE = MUNICIPIOS.findIndex((m) => m.nome === "Imbé de Minas");
+
+const PERGUNTAS = [
+  { id: "guarda", titulo: "Levo guarda-chuva?", regra: Regras.guardaChuva,
+    legenda: ["não precisa", "talvez", "leve"],
+    frase: (r) => `${["Não precisa", "Talvez: vale levar", "Leve o guarda-chuva"][r.nivel]} (${mm(r.mm)}, ${r.prob}% de chance)`,
+    criterio: "Olha as 6 horas depois da hora escolhida. Leve: 2 mm ou 70% de chance. Talvez: 0,2 mm ou 40%." },
+  { id: "roupa", titulo: "Dá para lavar roupa?", regra: Regras.roupa,
+    legenda: ["pode lavar", "arriscado", "melhor não"],
+    frase: (r) => r.tarde ? "Já é tarde para secar hoje: escolha outra hora ou dia"
+      : `${["Pode lavar", "Arriscado", "Melhor não"][r.nivel]} (${mm(r.mm)}, ${r.prob}% de chance, umidade ${r.umid}%)`,
+    criterio: "Olha da hora escolhida até as 18h. Melhor não: 1 mm ou 60% de chance. Arriscado: 0,2 mm, 35% ou umidade de 80%." },
+  { id: "estrada", titulo: "A estrada de terra vai ficar ruim?", regra: Regras.estrada,
+    legenda: ["deve estar boa", "atenção", "deve ficar ruim"],
+    frase: (r) => `${["Deve estar boa", "Atenção ao barro", "Deve ficar ruim"][r.nivel]} (${mm(r.mm)} acumulados)`,
+    criterio: "Soma a chuva das 48 horas antes e 12 depois. Ruim: 30 mm. Atenção: 10 mm. Não considera o tipo de solo nem a manutenção." },
+  { id: "frio", titulo: "Vai esfriar à noite?", regra: Regras.frio,
+    legenda: ["noite amena", "leve um agasalho", "noite fria"],
+    frase: (r) => `${["Noite amena", "Leve um agasalho", "Noite fria"][r.nivel]} (mínima de ${Math.round(r.graus)}°)`,
+    criterio: "Menor temperatura das 18h do dia escolhido às 6h do dia seguinte. Fria: 12° ou menos. Agasalho: até 16°." },
+];
+
+const ROCA = [
+  { id: "cafe", titulo: "Dá para secar café no terreiro?", regra: Regras.cafe,
+    legenda: ["pode estender", "fique de olho", "não estenda"],
+    frase: (r) => r.tarde ? "Já é tarde para o terreiro hoje: escolha outra hora ou dia"
+      : `${["Pode estender o café", "Estenda, mas fique de olho", "Melhor não estender"][r.nivel]} (${mm(r.mm)}, ${r.prob}% de chance, umidade ${r.umid}%)`,
+    criterio: "Olha da hora escolhida até as 18h. Não estenda: 1 mm ou 50% de chance. Atenção: 0,2 mm, 30% ou umidade de 70%." },
+  { id: "pulverizar", titulo: "Dá para pulverizar?", regra: Regras.pulverizar,
+    legenda: ["condição boa", "com cuidado", "não pulverize"],
+    frase: (r) => `${["Condição boa", "Com cuidado", "Não pulverize"][r.nivel]} (vento ${r.vento} km/h, ${r.graus}°, umidade ${r.umid}%, ${mm(r.mm)} em 6 h)`,
+    criterio: "Vento, calor e umidade são os da hora escolhida. Não pulverize: vento acima de 15 km/h, ou 0,5 mm ou 60% de chance nas 6 horas seguintes. Cuidado: vento abaixo de 3 ou acima de 10, calor acima de 30°, umidade abaixo de 55% ou 35% de chance. É um guia geral: siga a bula e o agrônomo." },
+  { id: "regar", titulo: "Preciso regar?", regra: Regras.regar,
+    legenda: ["não precisa", "olhe a terra", "regue"],
+    frase: (r) => `${["Não precisa regar", "Olhe a terra antes", "Vale regar"][r.nivel]} (${mm(r.mm)} nas 48 h antes e 24 h depois)`,
+    criterio: "Soma a chuva prevista nas 48 horas antes e 24 depois. Não precisa: 10 mm. Olhe a terra: 3 mm. Não considera o tipo de planta." },
+];
+
+const ESCALA_TEMP = ["#2b5c9e", "#4f9bd0", "#8fd0c4", "#f2e08a", "#f4ae4b", "#e0663a", "#a8232b"];
+const ESCALA_AGUA = ["var(--c0)", "#c6e3f3", "#8cc4e6", "#4a9bd0", "#2169a8", "#10355f"];
+const ESCALA_MES = ["var(--c0)", "#c6e3f3", "#8cc4e6", "#4a9bd0", "#2169a8", "#3b3f9e", "#6b2a8c"];
+const CAMADAS = [
+  ["temp", "Temperatura", "°", ESCALA_TEMP, "Temperatura na hora escolhida."],
+  ["sens", "Sensação", "°", ESCALA_TEMP, "Sensação térmica na hora escolhida."],
+  ["chuva", "Chuva na hora", " mm"],
+  ["acum", "Acumulada hoje", " mm", ESCALA_AGUA, "Soma da chuva desde a 0h de hoje até a hora escolhida. Aperte ▶ para ver acumular."],
+  ["mes", "Acumulada no mês", " mm", ESCALA_MES, "Chuva do dia 1 do mês até a hora escolhida. É estimativa do modelo, não pluviômetro."],
+  ["passada", "Acumulada em 48 h", " mm", ESCALA_AGUA, "Soma das 48 horas até a hora escolhida. É estimativa do modelo, não pluviômetro."],
+  ["prob", "Chance de chuva", "%", ESCALA_AGUA, "Chance de chover dentro da hora escolhida."],
+  ["umid", "Umidade", "%", ESCALA_AGUA, "Umidade do ar na hora escolhida."],
+  ["vento", "Vento", " km/h", ["#e6efe8", "#bfe0c6", "#8fcba0", "#e8d06a", "#e89a4a", "#c8503f"], "Vento a 10 m de altura na hora escolhida."],
+].map(([id, titulo, unidade, cores, criterio]) => {
+  if (id === "chuva") {
+    return { id, titulo: "Chuva na hora", regra: Regras.chuvaNaHora, cores: AZUIS, unidade,
+      legenda: ["sem chuva", "fraca", "moderada", "forte", "muito forte"],
+      valor: (r) => r.mm, frase: (r) => mm(r.mm), criterio: "Chuva prevista dentro da hora escolhida." };
+  }
+  const f = Regras.FAIXAS[id];
+  return { id, titulo, cores, unidade, criterio, camada: true,
+    regra: id === "mes"
+      ? (s, i, n) => Regras.doMes(s, i, inicioHoje(), inicioDoMes(), chuvaDoMes()?.[n])
+      : (s, i) => Regras.camada(id, s, i, inicioHoje()),
+    legenda: [`abaixo de ${f[0]}${unidade}`, ...f.map((v, n) => n < f.length - 1 ? `${v} a ${f[n + 1]}` : `${v}${unidade} ou mais`)],
+    valor: (r) => r.valor, frase: (r) => `${numero(r.valor)}${unidade}` };
+});
+const ROTULOS = ["Governador Valadares", "Ipatinga", "Teófilo Otoni", "Caratinga", "Manhuaçu"]
+  .map((n) => MUNICIPIOS.findIndex((m) => m.nome === n));
+const GRUPOS = { mapa: CAMADAS, dia: PERGUNTAS, roca: ROCA };
+const NOMES_GRUPO = { mapa: "Mapa", dia: "Dia a dia", roca: "Roça" };
+const YR_IMBE = "https://www.yr.no/nn/v%C3%AArvarsel/dagleg-tabell/2-3461381/Brasil/Minas%20Gerais/Imb%C3%A9%20de%20Minas/Imb%C3%A9%20de%20Minas";
+
+const $ = (id) => document.getElementById(id);
+const estado = { pergunta: CAMADAS[0], modelo: "combinado", dia: 0, hora: agoraSP().hora, cidade: IMBE, dados: null, tocando: null, seguir: true, grupo: "mapa", aba: "horas" };
+const porModelo = {};
+const buscando = new Set();
+const detalhes = new Map();
+const formas = [];
+const rotulos = [];
+const nomes = [];
+let rotuloImbe;
+
+function numero(v) { return v.toLocaleString("pt-BR", { maximumFractionDigits: 1 }); }
+function mm(v) { return `${numero(v)} mm`; }
+let base = 0; // posição da 0h de hoje, recalculada a cada desenho
+function inicioHoje() { return base; }
+function agoraSP() {
+  const p = new Intl.DateTimeFormat("sv-SE", { timeZone: FUSO, dateStyle: "short", timeStyle: "short" }).format(new Date());
+  return { data: p.slice(0, 10), hora: Number(p.slice(11, 13)) };
+}
+function dataDoDia(d) {
+  const x = new Date(agoraSP().data + "T12:00:00Z");
+  x.setUTCDate(x.getUTCDate() + d);
+  return x.toISOString().slice(0, 10);
+}
+function nomeDia(iso, curto = true) {
+  if (iso === agoraSP().data) return "Hoje";
+  return new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", weekday: curto ? "short" : "long", day: "2-digit" })
+    .format(new Date(iso + "T12:00:00Z"));
+}
+// posição, nas listas por hora, do dia e hora escolhidos (-1 se o dado guardado não cobre)
+function indice() {
+  if (!estado.dados) return -1;
+  const i = estado.dados.horas.indexOf(dataDoDia(estado.dia) + "T00:00");
+  return i < 0 ? -1 : i + estado.hora;
+}
+
+async function pedir(params) {
+  const r = await fetch(`${API}?${new URLSearchParams({ timezone: FUSO, ...params })}`);
+  if (!r.ok) throw new Error(r.status === 429 ? "limite gratuito de consultas atingido" : `erro ${r.status}`);
+  return r.json();
+}
+
+// enquanto o usuário não mexer no tempo, o mapa acompanha o relógio
+function acompanharHora() {
+  if (!estado.seguir) return;
+  estado.dia = 0;
+  estado.hora = agoraSP().hora;
+}
+function fixarTempo() { estado.seguir = false; }
+function esquecerFalhas() {
+  for (const [n, d] of detalhes) if (d === null) detalhes.delete(n);
+}
+
+function lerCache(modelo) {
+  try {
+    const c = JSON.parse(localStorage.getItem(`${CACHE}-${modelo}`));
+    return c && c.series.length === MUNICIPIOS.length ? c : null;
+  } catch { return null; }
+}
+
+function guardar(modelo, dados) {
+  const salvar = () => localStorage.setItem(`${CACHE}-${modelo}`, JSON.stringify(dados));
+  try { salvar(); } catch {
+    MODELOS.forEach((m) => localStorage.removeItem(`${CACHE}-${m.id}`));
+    try { salvar(); } catch { /* sem espaço: segue sem guardar */ }
+  }
+}
+
+const lista = (campo) => MUNICIPIOS.map((m) => m[campo]).join(",");
+
+async function buscarModelo(modelo) {
+  if (modelo === "combinado") {
+    const [t, c] = await Promise.all([buscarModelo(MODELO_TEMP), buscarModelo(MODELO_CHUVA)]);
+    return { quando: t.quando, horas: t.horas, series: t.series.map((s, n) => Regras.combinar(s, c.series[n])) };
+  }
+  const resp = await pedir({
+    latitude: lista("lat"),
+    longitude: lista("lon"),
+    hourly: "precipitation,precipitation_probability,temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m",
+    past_days: 2,
+    forecast_days: DIAS + 1,
+    models: modelo,
+  });
+  if (!Array.isArray(resp) || resp.length !== MUNICIPIOS.length) throw new Error("resposta incompleta");
+  return {
+    quando: Date.now(),
+    horas: resp[0].hourly.time,
+    series: resp.map(({ hourly: h }) => ({
+      chuva: h.precipitation, prob: h.precipitation_probability, temp: h.temperature_2m,
+      sens: h.apparent_temperature, umid: h.relative_humidity_2m, vento: h.wind_speed_10m,
+    })),
+  };
+}
+
+// chuva do dia 1 até ontem; só é buscada quando a camada do mês é aberta
+const modeloDaChuva = () => (estado.modelo === "combinado" ? MODELO_CHUVA : estado.modelo);
+const inicioDoMes = () => estado.dados.horas.indexOf(dataDoDia(estado.dia).slice(0, 7) + "-01T00:00");
+const diasPassados = () => Number(agoraSP().data.slice(8)) - 1;
+const somaMm = (l) => Math.round(l.reduce((a, b) => a + (b || 0), 0) * 10) / 10;
+const doMesPorModelo = {};
+const chaveMes = () => `${CACHE}-mes-${modeloDaChuva()}-${agoraSP().data}`;
+
+function chuvaDoMes() {
+  if (!diasPassados()) return MUNICIPIOS.map(() => 0);
+  const chave = chaveMes();
+  if (doMesPorModelo[chave] !== undefined) return doMesPorModelo[chave];
+  let guardado = null;
+  try { guardado = JSON.parse(localStorage.getItem(chave)); } catch { /* busca de novo */ }
+  if (guardado) return (doMesPorModelo[chave] = guardado);
+  buscarMes(chave, modeloDaChuva());
+  return null;
+}
+
+async function buscarMes(chave, modelo) {
+  doMesPorModelo[chave] = null;
+  try {
+    const resp = await pedir({ latitude: lista("lat"), longitude: lista("lon"), daily: "precipitation_sum",
+      past_days: diasPassados(), forecast_days: 1, models: modelo });
+    const somas = resp.map((r) => somaMm(r.daily.precipitation_sum.slice(0, -1)));
+    doMesPorModelo[chave] = somas;
+    Object.keys(localStorage).filter((k) => k.startsWith(`${CACHE}-mes-`)).forEach((k) => localStorage.removeItem(k));
+    try { localStorage.setItem(chave, JSON.stringify(somas)); } catch { /* sem espaço: segue sem guardar */ }
+    desenhar();
+  } catch (e) {
+    mostrarStatus(e.message === "Failed to fetch" ? "sem conexão" : e.message);
+    setTimeout(() => { delete doMesPorModelo[chave]; desenhar(); }, 61000);
+  }
+}
+
+async function carregar(forcar = false) {
+  const modelo = estado.modelo;
+  esquecerFalhas();
+  acompanharHora();
+  const guardado = porModelo[modelo] || lerCache(modelo);
+  estado.dados = guardado || null;
+  if (guardado) porModelo[modelo] = guardado;
+  desenhar();
+  if (!forcar && guardado && Date.now() - guardado.quando < VALIDADE) return mostrarStatus();
+  if (buscando.has(modelo)) return;
+  buscando.add(modelo);
+  $("status").textContent = "Buscando a previsão…";
+  try {
+    const dados = await buscarModelo(modelo);
+    porModelo[modelo] = dados;
+    guardar(modelo, dados);
+    detalhes.clear();
+    if (estado.modelo !== modelo) return;
+    estado.dados = dados;
+    mostrarStatus();
+    desenhar();
+  } catch (e) {
+    if (estado.modelo !== modelo) return;
+    const limite = e.message.startsWith("limite");
+    if (limite) setTimeout(() => carregar(), 61000);
+    mostrarStatus(e.message === "Failed to fetch" ? "sem conexão" : e.message + (limite ? "; tento de novo em 1 minuto" : ""));
+    desenhar();
+  } finally {
+    buscando.delete(modelo);
+  }
+}
+
+function mostrarStatus(erro) {
+  const quando = estado.dados && new Date(estado.dados.quando)
+    .toLocaleString("pt-BR", { timeZone: FUSO, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  $("status").textContent = erro
+    ? `Não foi possível atualizar (${erro}).${quando ? " Mostrando a previsão de " + quando + "." : ""}`
+    : `Previsão obtida em ${quando} · atualiza a cada 3 horas`;
+}
+
+const resposta = (n, i = indice()) =>
+  estado.dados && i >= 0 ? estado.pergunta.regra(estado.dados.series[n], i, n) : null;
+const corDe = (r) => (r ? (estado.pergunta.cores || CORES)[r.nivel] : "var(--sem)");
+
+function desenhar() {
+  const p = estado.pergunta;
+  const i = indice();
+  base = estado.dados ? estado.dados.horas.indexOf(agoraSP().data + "T00:00") : 0;
+  const conta = p.legenda.map(() => 0);
+  let semDado = 0;
+  MUNICIPIOS.forEach((m, n) => {
+    const r = resposta(n, i);
+    formas[n].style.fill = corDe(r);
+    formas[n].firstChild.textContent = `${m.nome}: ${r ? p.frase(r) : "sem dado"}`;
+    formas[n].classList.toggle("sel", n === estado.cidade);
+    r ? conta[r.nivel]++ : semDado++;
+  });
+  formas[estado.cidade].parentNode.appendChild(formas[estado.cidade]); // contorno por cima dos vizinhos
+  const imbe = resposta(IMBE, i);
+  $("resumo").textContent = `Imbé de Minas: ${imbe ? p.frase(imbe) : "sem dado"}`;
+  ranking(p, i);
+  const valorDe = (n) => {
+    const r = resposta(n, i);
+    return r && p.unidade ? `${numero(p.valor(r))}${p.unidade}` : "";
+  };
+  nomes.forEach((t, n) => t && escrever(t, MUNICIPIOS[n].nome, valorDe(n)));
+  ROTULOS.forEach((n, k) => escrever(rotulos[k], MUNICIPIOS[n].nome.replace("Governador", "Gov."), valorDe(n)));
+  escrever(rotuloImbe, "Imbé de Minas", valorDe(IMBE));
+  ajustarRotulos();
+  const outro = resposta(estado.cidade, i);
+  $("escolhido").textContent = estado.cidade === IMBE ? "" : `${MUNICIPIOS[estado.cidade].nome}: ${outro ? p.frase(outro) : "sem dado"}`;
+  $("agora").setAttribute("aria-pressed", estado.seguir);
+  $("legenda").innerHTML = p.legenda
+    .map((t, n) => `<span><i style="background:${(p.cores || CORES)[n]}"></i>${t} (${conta[n]})</span>`).join("")
+    + (semDado ? `<span><i style="background:var(--sem)"></i>sem dado (${semDado})</span>` : "");
+  $("criterio").textContent = p.criterio;
+  $("origem").textContent = estado.modelo === "combinado"
+    ? "Temperatura, sensação, umidade e vento do ICON; chuva do ECMWF, que avisa mais e também dá mais alarme falso." : "";
+  const h = String(estado.hora).padStart(2, "0");
+  $("rotuloHora").textContent = p.id === "chuva" || p.id === "prob" ? `${h}h–${String((estado.hora + 1) % 24).padStart(2, "0")}h` : `${h}h`;
+  $("hora").value = estado.hora;
+  document.querySelectorAll("#dias button").forEach((b, n) => {
+    b.setAttribute("aria-pressed", n === estado.dia);
+    b.textContent = nomeDia(dataDoDia(n));
+  });
+  $("fraseDia").textContent = fraseDoDia(i);
+  desenharDetalhe();
+}
+
+// nas camadas, mostra onde o valor é maior e menor
+function ranking(p, i) {
+  const itens = p.unidade ? MUNICIPIOS.map((m, n) => [m.nome, resposta(n, i)])
+    .filter(([, r]) => r).map(([nome, r]) => [nome, p.valor(r)]).sort((a, b) => b[1] - a[1]) : [];
+  const linha = (l) => l.map(([nome, v]) => `${nome} ${numero(v)}${p.unidade}`).join(" · ");
+  $("ranking").textContent = !itens.length ? ""
+    : itens[0][1] === itens[itens.length - 1][1] ? `Toda a região: ${numero(itens[0][1])}${p.unidade}`
+    : `Maiores: ${linha(itens.slice(0, 3))}  |  Menor: ${linha(itens.slice(-1))}`;
+}
+
+function fraseDoDia(i) {
+  const r = estado.dados && i >= 0 ? Regras.resumoDia(estado.dados.series[estado.cidade], i) : null;
+  if (!r) return "";
+  const nome = MUNICIPIOS[estado.cidade].nome;
+  const dia = estado.dia === 0 ? "hoje" : nomeDia(dataDoDia(estado.dia), false);
+  const calor = r.max >= 32 ? "calor, " : "";
+  let chuva = r.prob >= 40 ? `chance de pancada (${r.prob}%)`
+    : r.total >= 0.1 ? `chuvisco possível (${mm(r.total)})` : "sem chuva prevista no resto do dia";
+  if (r.chuva) {
+    const { de, ate, mm: total } = r.chuva;
+    const forca = total < 2 ? "chuva fraca" : total < 10 ? "chuva moderada" : "muita chuva";
+    chuva = `${forca} entre ${de}h e ${ate}h (${mm(total)})`;
+    if (de > estado.hora) chuva += `; tempo seco até ${de}h`;
+  }
+  return `${nome}, ${dia}: ${calor}máxima de ${r.max}° e mínima de ${r.min}°, ${chuva}.`;
+}
+
+const celula = (c, t) => (c === null || t === null || c === undefined ? "–" : `${numero(c)} mm · ${Math.round(t)}°`);
+
+// temperatura em linha e chuva em barras, hora a hora
+function abaHoras(n, i) {
+  if (i < 0) return "<p>Sem dado para essa hora.</p>";
+  const s = estado.dados.series[n];
+  const horas = [...Array(24).keys()].map((k) => i + k).filter((k) => k + 1 < s.temp.length && s.temp[k] !== null);
+  if (horas.length < 2) return "<p>Sem dado para essa hora.</p>";
+  const temps = horas.map((k) => s.temp[k]);
+  const min = Math.min(...temps), max = Math.max(...temps);
+  const chuvas = horas.map((k) => s.chuva[k + 1] || 0);
+  const teto = Math.max(4, ...chuvas);
+  const x = (j) => 14 + j * (348 / 23);
+  const y = (t) => 70 - ((t - min) / (max - min || 1)) * 46;
+  const linha = temps.map((t, j) => `${j ? "L" : "M"}${x(j)} ${y(t)}`).join("");
+  return `<svg class="curva" viewBox="0 0 376 150" role="img" aria-label="Temperatura e chuva nas próximas 24 horas">
+    <path class="area" d="${linha}L${x(temps.length - 1)} 80L${x(0)} 80Z"/><path class="temp" d="${linha}"/>
+    ${horas.map((k, j) => (j % 3 === 0 ? `<text x="${x(j)}" y="${y(temps[j]) - 7}">${Math.round(temps[j])}°</text><text class="eixo" x="${x(j)}" y="146">${estado.dados.horas[k].slice(11, 13)}h</text>` : "")).join("")}
+    ${chuvas.map((c, j) => (c >= 0.1 ? `<rect x="${x(j) - 5}" y="${130 - (c / teto) * 40}" width="10" height="${(c / teto) * 40}" rx="2"><title>${mm(c)}</title></rect>` : "")).join("")}
+    <line x1="8" x2="370" y1="130" y2="130"/></svg>
+    <p class="nota">Linha: temperatura. Barras azuis: chuva por hora (total de ${mm(Math.round(chuvas.reduce((a, b) => a + b, 0) * 10) / 10)} em 24 h).</p>`;
+}
+
+// no modelo combinado, máxima e mínima vêm de um modelo e a chuva de outro
+function diaDoModelo(d, k, campo) {
+  const fonte = campo === "precipitation_sum" ? MODELO_CHUVA : MODELO_TEMP;
+  const v = estado.modelo === "best_match" ? d.daily[campo][k]
+    : d.modelos.daily[`${campo}_${estado.modelo === "combinado" ? fonte : estado.modelo}`]?.[k];
+  return v ?? d.daily[campo][k];
+}
+
+function abaDias(d) {
+  const dia = d.daily;
+  return `<table><tr><th>Dia</th><th></th><th>mín</th><th>máx</th><th>chuva</th><th>UV</th></tr>${dia.time.map((t, k) => {
+    const c = diaDoModelo(d, k, "precipitation_sum");
+    return `<tr><td>${nomeDia(t)}</td><td>${icone(dia.weather_code[k], true, 20)}</td><td>${Math.round(diaDoModelo(d, k, "temperature_2m_min"))}°</td><td><b>${Math.round(diaDoModelo(d, k, "temperature_2m_max"))}°</b></td><td>${mm(c)}</td><td>${Math.round(dia.uv_index_max[k])}</td></tr>`;
+  }).join("")}</table><p class="nota">Máxima, mínima e chuva do modelo escolhido; ícone e UV do automático.</p>`;
+}
+
+const RUMOS = ["norte", "nordeste", "leste", "sudeste", "sul", "sudoeste", "oeste", "noroeste"];
+const hhmm = (iso) => iso.slice(11, 16);
+
+function chanceHoje(n, dia) {
+  const p = estado.dados?.series[n].prob.slice(inicioHoje() + 1, inicioHoje() + 25).filter((v) => v !== null);
+  return p?.length ? Math.max(...p) : dia.precipitation_probability_max[0];
+}
+
+function quadroAgora(d, n) {
+  const c = d.current, dia = d.daily;
+  const itens = [
+    ["Chance de chuva hoje", `${chanceHoje(n, dia)}%`],
+    ["Umidade", `${c.relative_humidity_2m}%`],
+    ["Vento", `${Math.round(c.wind_speed_10m)} km/h do ${RUMOS[Math.round(c.wind_direction_10m / 45) % 8]}`],
+    ["Índice UV", `${Math.round(dia.uv_index_max[0])}${dia.uv_index_max[0] >= 8 ? " · muito alto" : ""}`],
+    ["Nascer do sol", hhmm(dia.sunrise[0])],
+    ["Pôr do sol", hhmm(dia.sunset[0])],
+  ];
+  if (d.mes !== null && estado.dados) {
+    const s = estado.dados.series[n];
+    const hojeAte = s.chuva.slice(inicioHoje() + 1, inicioHoje() + agoraSP().hora + 1);
+    const nomeMes = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, month: "long" }).format(new Date());
+    itens.splice(1, 0, [`Chuva em ${nomeMes}`, mm(somaMm([d.mes, ...hojeAte]))]);
+    itens.splice(itens.findIndex(([t]) => t === "Nascer do sol"), 2, ["Sol", `${hhmm(dia.sunrise[0])} – ${hhmm(dia.sunset[0])}`]);
+  }
+  return `<div class="atual">${icone(c.weather_code, c.is_day, 56)}<span class="agora">${Math.round(c.temperature_2m)}°</span>
+    <span><b>${ceu(c.weather_code)}</b><br>sensação ${Math.round(c.apparent_temperature)}°<br><small>agora, modelo automático</small></span></div>
+    <div class="itens">${itens.map(([t, v]) => `<div><span>${t}</span><b>${v}</b></div>`).join("")}</div>`;
+}
+
+function abaModelos(d, n) {
+  const comp = d.modelos.daily;
+  const datas = comp.time.slice(0, 3);
+  const linhas = MODELOS.slice(2).map((mo) => [mo.nome, datas.map((_, k) =>
+    celula(comp[`precipitation_sum_${mo.id}`][k], comp[`temperature_2m_max_${mo.id}`][k]))]);
+  if (d.yr) linhas.push(["Yr (Noruega) *", datas.map((t) => celula(d.yr[t]?.mm ?? null, d.yr[t]?.max ?? null))]);
+  return `<table><tr><th>Chuva · máx</th>${datas.map((t) => `<th>${nomeDia(t)}</th>`).join("")}</tr>${linhas.map(([nome, c]) =>
+    `<tr><td>${nome}</td>${c.map((x) => `<td>${x}</td>`).join("")}</tr>`).join("")}</table>
+    <p class="nota">Quanto mais parecidos, mais confiável. ${d.yr ? "* Yr: hoje só conta as horas que faltam. Dados do MET Norway." : "O Yr não respondeu agora."}</p>
+    ${n === IMBE ? `<p class="nota"><a href="${YR_IMBE}" target="_blank" rel="noopener">Abrir Imbé de Minas no Yr</a></p>` : ""}`;
+}
+
+async function yr(m) {
+  try {
+    const r = await fetch(`https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${m.lat}&lon=${m.lon}`);
+    return r.ok ? Regras.yrPorDia((await r.json()).properties.timeseries) : null;
+  } catch { return null; }
+}
+
+async function desenharDetalhe() {
+  const n = estado.cidade;
+  const m = MUNICIPIOS[n];
+  const i = indice();
+  const r = resposta(n, i);
+  const d = detalhes.get(n);
+  const pronto = d && d !== "buscando";
+  let html = `<h2>${m.nome}</h2>
+    <div class="resposta" style="border-color:${corDe(r)}">${r ? estado.pergunta.frase(r) : "Sem dado para essa hora"}</div>`;
+  if (pronto) html += quadroAgora(d, n);
+  html += `<div class="abas">${[["horas", "24 horas"], ["dias", "7 dias"], ["modelos", "Modelos"]].map(([id, t]) =>
+    `<button type="button" data-aba="${id}" aria-pressed="${estado.aba === id}">${t}</button>`).join("")}</div>`;
+  if (estado.aba === "horas") html += abaHoras(n, i);
+  else if (pronto) html += estado.aba === "dias" ? abaDias(d) : abaModelos(d, n);
+  else html += `<p>${d === null ? "Detalhes indisponíveis agora." : "Buscando detalhes…"}</p>`;
+  html += `<p class="nota"><a href="historico.html?cidade=${m.cod}">Ver o histórico de ${m.nome}</a></p>`;
+  $("detalhe").innerHTML = html;
+  $("cidade").value = n;
+
+  if (detalhes.has(n)) return;
+  detalhes.set(n, "buscando");
+  const onde = { latitude: m.lat, longitude: m.lon };
+  try {
+    const [atual, modelos, noruega, mes] = await Promise.all([
+      pedir({ ...onde, forecast_days: DIAS,
+        current: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,is_day",
+        daily: "temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,uv_index_max,sunrise,sunset,weather_code" }),
+      pedir({ ...onde, forecast_days: DIAS, daily: "precipitation_sum,temperature_2m_max,temperature_2m_min",
+        models: MODELOS.slice(2).map((x) => x.id).join(",") }),
+      yr(m),
+      diasPassados()
+        ? pedir({ ...onde, daily: "precipitation_sum", past_days: diasPassados(), forecast_days: 1, models: modeloDaChuva() })
+          .then((r) => somaMm(r.daily.precipitation_sum.slice(0, -1)))
+        : 0,
+    ]);
+    detalhes.set(n, { ...atual, modelos, yr: noruega, mes });
+  } catch {
+    detalhes.set(n, null); // tenta de novo na próxima atualização
+  }
+  if (estado.cidade === n) desenharDetalhe();
+}
+
+function parar() {
+  clearInterval(estado.tocando);
+  estado.tocando = null;
+  $("play").textContent = "▶";
+}
+
+function avancar() {
+  if (estado.hora < 23) estado.hora++;
+  else if (estado.dia < DIAS - 1) { estado.hora = 0; estado.dia++; }
+  else return parar();
+  desenhar();
+}
+
+// zoom e arrasto do mapa
+const INTEIRO = { x: 0, y: 0, w: MAPA.largura, h: MAPA.altura };
+let visao = { ...INTEIRO };
+let ultimoZoom = 0;
+function verMapa(nova) {
+  visao = nova;
+  const svg = $("mapa");
+  const z = INTEIRO.w / visao.w;
+  svg.setAttribute("viewBox", `${visao.x} ${visao.y} ${visao.w} ${visao.h}`);
+  svg.style.setProperty("--z", z);
+  svg.style.touchAction = z > 1.01 ? "none" : "pan-y";
+  svg.classList.toggle("perto", z >= 2);
+  if (z !== ultimoZoom) { ultimoZoom = z; ajustarRotulos(); } // arrastar não muda o tamanho dos nomes
+}
+
+// quantas unidades do desenho valem 1 px na tela: letras e pontos ficam do mesmo tamanho em qualquer zoom
+function ajustarRotulos() {
+  const svg = $("mapa");
+  const ctm = svg.getScreenCTM();
+  if (!ctm || !ctm.a) return;
+  const px = 1 / ctm.a;
+  svg.style.setProperty("--px", `${px}px`);
+  svg.querySelectorAll("circle").forEach((c) => c.setAttribute("r", (c.dataset.r || 3) * px));
+  svg.querySelectorAll("text").forEach((t) => {
+    const linhas = t.childElementCount > 1;
+    t.setAttribute("y", t.dataset.centro
+      ? +t.dataset.y + (linhas ? -3 : 5) * px
+      : t.dataset.y - 9 * px - (linhas ? 15 * px : 0));
+  });
+  esconderSobrepostos();
+}
+
+// mostra os nomes por ordem de importância; o que bater em outro fica escondido
+function esconderSobrepostos() {
+  const svg = $("mapa");
+  const ordem = [rotuloImbe, nomes[estado.cidade], ...rotulos, ...nomes].filter(Boolean);
+  const perto = svg.classList.contains("perto");
+  ordem.forEach((t) => t.classList.remove("oculto"));
+  nomes.forEach((t, n) => t && t.classList.toggle("escolhido", n === estado.cidade));
+  // primeiro lê todos os retângulos, depois muda as classes: evita recalcular a tela a cada nome
+  const caixas = [...new Set(ordem)]
+    .filter((t) => perto || !t.parentNode.classList.contains("nomes") || t === nomes[estado.cidade])
+    .map((t) => [t, t.getBoundingClientRect()]);
+  const usados = [];
+  caixas.forEach(([t, c]) => {
+    const bate = usados.some((u) => c.left < u.right + 4 && c.right > u.left - 4 && c.top < u.bottom + 2 && c.bottom > u.top - 2);
+    if (bate) t.classList.add("oculto");
+    else usados.push(c);
+  });
+}
+
+// nome em cima e valor embaixo
+function escrever(t, nome, valor) {
+  t.replaceChildren(...[nome, valor].filter(Boolean).map((texto, k) => {
+    const s = document.createElementNS("http://www.w3.org/2000/svg", "tspan");
+    s.setAttribute("x", t.getAttribute("x"));
+    if (k) s.setAttribute("dy", "1.15em");
+    s.textContent = texto;
+    return s;
+  }));
+}
+const noDesenho = (x, y) => new DOMPoint(x, y).matrixTransform($("mapa").getScreenCTM().inverse());
+function aproximar(fator, x, y) {
+  const p = x === undefined ? { x: visao.x + visao.w / 2, y: visao.y + visao.h / 2 } : noDesenho(x, y);
+  verMapa(Regras.zoom(visao, INTEIRO, fator, p.x, p.y));
+}
+
+function ligarGestos() {
+  const svg = $("mapa");
+  const dedos = new Map();
+  let arrastou = false, inicio = null;
+  svg.addEventListener("wheel", (e) => { e.preventDefault(); aproximar(e.deltaY < 0 ? 1.25 : 0.8, e.clientX, e.clientY); }, { passive: false });
+  svg.addEventListener("pointerdown", (e) => {
+    dedos.set(e.pointerId, e);
+    if (dedos.size === 1) { arrastou = false; inicio = { x: e.clientX, y: e.clientY }; }
+  });
+  const mover = (e) => {
+    const antes = dedos.get(e.pointerId);
+    if (!antes) return;
+    const outro = [...dedos.values()].find((d) => d.pointerId !== e.pointerId);
+    dedos.set(e.pointerId, e);
+    if (outro) {
+      const dist = (a) => Math.hypot(a.clientX - outro.clientX, a.clientY - outro.clientY);
+      arrastou = true;
+      return aproximar(dist(e) / (dist(antes) || 1), (e.clientX + outro.clientX) / 2, (e.clientY + outro.clientY) / 2);
+    }
+    if (Math.hypot(e.clientX - inicio.x, e.clientY - inicio.y) > 5) arrastou = true;
+    if (!arrastou) return;
+    const a = noDesenho(antes.clientX, antes.clientY), b = noDesenho(e.clientX, e.clientY);
+    const dentro = (v, max) => Math.min(max, Math.max(0, v));
+    verMapa({ ...visao, x: dentro(visao.x - (b.x - a.x), INTEIRO.w - visao.w), y: dentro(visao.y - (b.y - a.y), INTEIRO.h - visao.h) });
+  };
+  addEventListener("pointermove", mover);
+  ["pointerup", "pointercancel"].forEach((t) => addEventListener(t, (e) => { if (dedos.delete(e.pointerId) && arrastou) esconderSobrepostos(); }));
+  // depois de arrastar, soltar não seleciona o município
+  svg.addEventListener("click", (e) => { if (arrastou) e.stopPropagation(); }, true);
+  $("mais").onclick = () => aproximar(1.5);
+  $("menos").onclick = () => aproximar(1 / 1.5);
+  $("inteiro").onclick = () => verMapa({ ...INTEIRO });
+}
+
+function botoesDoGrupo() {
+  document.querySelectorAll("#grupos button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.grupo === estado.grupo));
+  $("opcoes").replaceChildren(...GRUPOS[estado.grupo].map((p) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = p.titulo;
+    b.setAttribute("aria-pressed", p === estado.pergunta);
+    b.onclick = () => { estado.pergunta = p; botoesDoGrupo(); desenhar(); };
+    return b;
+  }));
+}
+
+function montar() {
+  const svg = $("mapa");
+  const no = (tipo, attrs) => {
+    const e = document.createElementNS("http://www.w3.org/2000/svg", tipo);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  };
+  verMapa({ ...INTEIRO });
+  MUNICIPIOS.forEach((m, n) => {
+    const p = no("path", { d: m.d });
+    p.appendChild(no("title", {}));
+    p.onclick = () => { esquecerFalhas(); estado.cidade = n; desenhar(); };
+    formas.push(svg.appendChild(p));
+    $("cidade").add(new Option(m.nome, n));
+  });
+  const camada = svg.appendChild(no("g", {}));
+  const sede = MUNICIPIOS[IMBE];
+  const ponto = camada.appendChild(no("circle", { cx: sede.x, cy: sede.y, r: 5 }));
+  ponto.dataset.r = 6;
+  rotuloImbe = camada.appendChild(no("text", { x: sede.x, y: sede.y, class: "sede" }));
+  rotuloImbe.dataset.y = sede.y;
+  // os contornos precisam ficar sempre abaixo do marcador
+  const contornos = svg.insertBefore(no("g", {}), camada);
+  formas.forEach((p) => contornos.appendChild(p));
+
+  // nomes de todos os municípios, visíveis só de perto
+  const perto = svg.insertBefore(no("g", { class: "nomes" }), camada);
+  MUNICIPIOS.forEach((m, n) => {
+    if (n === IMBE || ROTULOS.includes(n)) return;
+    nomes[n] = perto.appendChild(no("text", { x: m.cx, y: m.cy }));
+    nomes[n].dataset.y = m.cy;
+    nomes[n].dataset.centro = 1; // sem bolinha: o nome fica no meio do município
+  });
+  ligarGestos();
+  ROTULOS.forEach((n) => {
+    const m = MUNICIPIOS[n];
+    camada.appendChild(no("circle", { cx: m.x, cy: m.y, r: 2.5 }));
+    const t = camada.appendChild(no("text", { x: m.x, y: m.y, class: "menor" }));
+    t.dataset.y = m.y;
+    rotulos.push(t);
+  });
+  MODELOS.forEach((m) => $("modelo").add(new Option(m.nome, m.id)));
+  $("modelo").onchange = (e) => { parar(); estado.modelo = e.target.value; detalhes.clear(); carregar(); };
+  Object.keys(GRUPOS).forEach((g) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = NOMES_GRUPO[g];
+    b.dataset.grupo = g;
+    b.onclick = () => { estado.grupo = g; estado.pergunta = GRUPOS[g][0]; botoesDoGrupo(); desenhar(); };
+    $("grupos").appendChild(b);
+  });
+  botoesDoGrupo();
+  $("detalhe").onclick = (e) => {
+    const aba = e.target.dataset?.aba;
+    if (aba) { estado.aba = aba; desenharDetalhe(); }
+  };
+  for (let d = 0; d < DIAS; d++) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.onclick = () => { parar(); fixarTempo(); estado.dia = d; desenhar(); };
+    $("dias").appendChild(b);
+  }
+  $("hora").oninput = (e) => { parar(); fixarTempo(); estado.hora = Number(e.target.value); desenhar(); };
+  $("play").onclick = () => {
+    if (estado.tocando) return parar();
+    fixarTempo();
+    $("play").textContent = "❚❚";
+    estado.tocando = setInterval(avancar, 500);
+  };
+  $("cidade").onchange = (e) => { esquecerFalhas(); estado.cidade = Number(e.target.value); desenhar(); };
+  $("agora").onclick = () => { parar(); estado.seguir = true; acompanharHora(); desenhar(); carregar(); };
+  $("atualizar").onclick = () => carregar(true);
+  setInterval(() => { if (!document.hidden) { carregar(); desenhar(); } }, 60 * 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) carregar(); });
+}
+
+montar();
+new ResizeObserver(() => ajustarRotulos()).observe($("mapa"));
+desenhar();
+carregar();
+["v1", "v2"].forEach((v) => localStorage.removeItem(`tempo-leste-${v}`));
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js");
