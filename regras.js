@@ -211,7 +211,23 @@
     return aneis.findIndex(perto);
   }
 
-  const Regras = { municipioDe, doMes, combinar, zoom, yrPorDia, LIMITES, FAIXAS, camada, guardaChuva, roupa, estrada, frio, chuvaNaHora, cafe, pulverizar, regar, resumoDia };
+  // o quadro de uma cidade a partir dos arquivos prontos. "Agora" é a hora atual da previsão, não a hora da busca
+  function detalhe(det, auto, n, agora, dias) {
+    const k = det.dias.indexOf(agora.data);
+    const i = auto.horas.indexOf(`${agora.data}T${String(agora.hora).padStart(2, "0")}:00`);
+    if (k < 0 || i < 0) return null;
+    const s = auto.series[n];
+    const recortar = (o) => Object.fromEntries(Object.entries(o).map(([c, v]) => [c, v.slice(k, k + dias)]));
+    const time = det.dias.slice(k, k + dias);
+    return {
+      current: { temperature_2m: s.temp[i], apparent_temperature: s.sens[i], relative_humidity_2m: s.umid[i],
+        wind_speed_10m: s.vento[i], wind_direction_10m: s.dir[i], weather_code: s.ceu[i], is_day: s.dia[i] },
+      daily: { time, ...recortar(det.daily[n]) },
+      modelos: { daily: { time, ...recortar(det.modelos[n]) } },
+    };
+  }
+
+  const Regras = { detalhe, municipioDe, doMes, combinar, zoom, yrPorDia, LIMITES, FAIXAS, camada, guardaChuva, roupa, estrada, frio, chuvaNaHora, cafe, pulverizar, regar, resumoDia };
   if (typeof module !== "undefined") module.exports = Regras;
   else global.Regras = Regras;
 })(this);

@@ -1,6 +1,7 @@
-const API = "https://api.open-meteo.com/v1/forecast";
+// a previsão é buscada pelo GitHub (ferramentas/gerar_previsao.py); a página só lê os arquivos prontos
+const SITE = location.protocol === "https:" ? "" : "https://slana635-hub.github.io/tempo-leste-mineiro/";
 const FUSO = "America/Sao_Paulo";
-const CACHE = "tempo-leste-v4";
+const CACHE = "tempo-leste-v5";
 const MODELO_TEMP = "icon_seamless", MODELO_CHUVA = "ecmwf_ifs025"; // vencedores na estação de Caratinga
 const MODELOS = [
   { id: "combinado", nome: "Melhor para a região" },
@@ -9,7 +10,7 @@ const MODELOS = [
   { id: "gfs_seamless", nome: "GFS (americano)" },
   { id: "icon_seamless", nome: "ICON (alemão)" },
 ];
-const VALIDADE = 3 * 60 * 60 * 1000; // a cota gratuita conta um pedido por município
+const VALIDADE = 10 * 60 * 1000; // de quanto em quanto tempo a página olha se há arquivo novo
 const DIAS = 7;
 const CORES = ["var(--verde)", "var(--amarelo)", "var(--vermelho)"];
 const AZUIS = ["var(--c0)", "var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)"];
@@ -119,10 +120,17 @@ function indice() {
   return i < 0 ? -1 : i + estado.hora;
 }
 
-async function pedir(params) {
-  const r = await fetch(`${API}?${new URLSearchParams({ timezone: FUSO, ...params })}`);
-  if (!r.ok) throw new Error(r.status === 429 ? "limite gratuito de consultas atingido" : `erro ${r.status}`);
-  return r.json();
+const lidos = new Map();
+function publicado(nome) {
+  const l = lidos.get(nome);
+  if (l && Date.now() - l.em < VALIDADE) return l.dados;
+  const dados = fetch(SITE + nome, { cache: "no-cache" }).then((r) => {
+    if (!r.ok) throw new Error(r.status === 404 ? "previsão ainda não publicada" : `erro ${r.status}`);
+    return r.json();
+  });
+  lidos.set(nome, { em: Date.now(), dados });
+  dados.catch(() => lidos.delete(nome)); // tenta de novo na próxima
+  return dados;
 }
 
 // enquanto o usuário não mexer no tempo, o mapa acompanha o relógio
@@ -151,65 +159,34 @@ function guardar(modelo, dados) {
   }
 }
 
-const lista = (campo) => MUNICIPIOS.map((m) => m[campo]).join(",");
-
 async function buscarModelo(modelo) {
   if (modelo === "combinado") {
     const [t, c] = await Promise.all([buscarModelo(MODELO_TEMP), buscarModelo(MODELO_CHUVA)]);
-    return { quando: t.quando, horas: t.horas, series: t.series.map((s, n) => Regras.combinar(s, c.series[n])) };
+    return { quando: t.quando, lido: Date.now(), horas: t.horas, series: t.series.map((s, n) => Regras.combinar(s, c.series[n])) };
   }
-  const resp = await pedir({
-    latitude: lista("lat"),
-    longitude: lista("lon"),
-    hourly: "precipitation,precipitation_probability,temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m",
-    past_days: 2,
-    forecast_days: DIAS + 1,
-    models: modelo,
-  });
-  if (!Array.isArray(resp) || resp.length !== MUNICIPIOS.length) throw new Error("resposta incompleta");
-  return {
-    quando: Date.now(),
-    horas: resp[0].hourly.time,
-    series: resp.map(({ hourly: h }) => ({
-      chuva: h.precipitation, prob: h.precipitation_probability, temp: h.temperature_2m,
-      sens: h.apparent_temperature, umid: h.relative_humidity_2m, vento: h.wind_speed_10m,
-    })),
-  };
+  const d = await publicado(`previsao-${modelo}.json`);
+  if (d.series.length !== MUNICIPIOS.length) throw new Error("resposta incompleta");
+  return { ...d, lido: Date.now() };
 }
 
 // chuva do dia 1 até ontem; só é buscada quando a camada do mês é aberta
 const modeloDaChuva = () => (estado.modelo === "combinado" ? MODELO_CHUVA : estado.modelo);
 const inicioDoMes = () => estado.dados.horas.indexOf(dataDoDia(estado.dia).slice(0, 7) + "-01T00:00");
-const diasPassados = () => Number(agoraSP().data.slice(8)) - 1;
 const somaMm = (l) => Math.round(l.reduce((a, b) => a + (b || 0), 0) * 10) / 10;
-const doMesPorModelo = {};
-const chaveMes = () => `${CACHE}-mes-${modeloDaChuva()}-${agoraSP().data}`;
+const ontem = () => dataDoDia(-1);
+let doMes = null, buscandoMes = false;
 
+// soma do dia 1 até ontem; na virada do dia, fica sem dado até o GitHub somar de novo
 function chuvaDoMes() {
-  if (!diasPassados()) return MUNICIPIOS.map(() => 0);
-  const chave = chaveMes();
-  if (doMesPorModelo[chave] !== undefined) return doMesPorModelo[chave];
-  let guardado = null;
-  try { guardado = JSON.parse(localStorage.getItem(chave)); } catch { /* busca de novo */ }
-  if (guardado) return (doMesPorModelo[chave] = guardado);
-  buscarMes(chave, modeloDaChuva());
-  return null;
-}
-
-async function buscarMes(chave, modelo) {
-  doMesPorModelo[chave] = null;
-  try {
-    const resp = await pedir({ latitude: lista("lat"), longitude: lista("lon"), daily: "precipitation_sum",
-      past_days: diasPassados(), forecast_days: 1, models: modelo });
-    const somas = resp.map((r) => somaMm(r.daily.precipitation_sum.slice(0, -1)));
-    doMesPorModelo[chave] = somas;
-    Object.keys(localStorage).filter((k) => k.startsWith(`${CACHE}-mes-`)).forEach((k) => localStorage.removeItem(k));
-    try { localStorage.setItem(chave, JSON.stringify(somas)); } catch { /* sem espaço: segue sem guardar */ }
-    desenhar();
-  } catch (e) {
-    mostrarStatus(e.message === "Failed to fetch" ? "sem conexão" : e.message);
-    setTimeout(() => { delete doMesPorModelo[chave]; desenhar(); }, 61000);
+  if (doMes?.mesAte === ontem()) return doMes.mes?.[modeloDaChuva()] ?? null;
+  if (!buscandoMes) {
+    buscandoMes = true;
+    publicado("previsao-detalhes.json").then((d) => {
+      doMes = d;
+      if (d.mesAte === ontem()) desenhar();
+    }).catch(() => {}).finally(() => setTimeout(() => { buscandoMes = false; }, 60000));
   }
+  return null;
 }
 
 async function carregar(forcar = false) {
@@ -220,7 +197,8 @@ async function carregar(forcar = false) {
   estado.dados = guardado || null;
   if (guardado) porModelo[modelo] = guardado;
   desenhar();
-  if (!forcar && guardado && Date.now() - guardado.quando < VALIDADE) return mostrarStatus();
+  if (forcar) lidos.clear();
+  else if (guardado && Date.now() - guardado.lido < VALIDADE) return mostrarStatus();
   if (buscando.has(modelo)) return;
   buscando.add(modelo);
   $("status").textContent = "Buscando a previsão…";
@@ -235,9 +213,7 @@ async function carregar(forcar = false) {
     desenhar();
   } catch (e) {
     if (estado.modelo !== modelo) return;
-    const limite = e.message.startsWith("limite");
-    if (limite) setTimeout(() => carregar(), 61000);
-    mostrarStatus(e.message === "Failed to fetch" ? "sem conexão" : e.message + (limite ? "; tento de novo em 1 minuto" : ""));
+    mostrarStatus(e.message === "Failed to fetch" ? "sem conexão" : e.message);
     desenhar();
   } finally {
     buscando.delete(modelo);
@@ -249,7 +225,7 @@ function mostrarStatus(erro) {
     .toLocaleString("pt-BR", { timeZone: FUSO, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   $("status").textContent = erro
     ? `Não foi possível atualizar (${erro}).${quando ? " Mostrando a previsão de " + quando + "." : ""}`
-    : `Previsão obtida em ${quando} · atualiza a cada 3 horas`;
+    : `Previsão obtida em ${quando}`;
 }
 
 const resposta = (n, i = indice()) =>
@@ -437,21 +413,13 @@ async function desenharDetalhe() {
 
   if (detalhes.has(n)) return;
   detalhes.set(n, "buscando");
-  const onde = { latitude: m.lat, longitude: m.lon };
   try {
-    const [atual, modelos, noruega, mes] = await Promise.all([
-      pedir({ ...onde, forecast_days: DIAS,
-        current: "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,is_day",
-        daily: "temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,uv_index_max,sunrise,sunset,weather_code" }),
-      pedir({ ...onde, forecast_days: DIAS, daily: "precipitation_sum,temperature_2m_max,temperature_2m_min",
-        models: MODELOS.slice(2).map((x) => x.id).join(",") }),
-      yr(m),
-      diasPassados()
-        ? pedir({ ...onde, daily: "precipitation_sum", past_days: diasPassados(), forecast_days: 1, models: modeloDaChuva() })
-          .then((r) => somaMm(r.daily.precipitation_sum.slice(0, -1)))
-        : 0,
-    ]);
-    detalhes.set(n, { ...atual, modelos, yr: noruega, mes });
+    const [det, auto, noruega] = await Promise.all([publicado("previsao-detalhes.json"), publicado("previsao-best_match.json"), yr(m)]);
+    const agora = agoraSP();
+    const d = Regras.detalhe(det, auto, n, agora, DIAS);
+    if (!d) throw new Error("previsão velha demais");
+    d.mes = agora.data.endsWith("-01") ? 0 : det.mesAte === ontem() ? det.mes?.[modeloDaChuva()]?.[n] ?? null : null;
+    detalhes.set(n, { ...d, yr: noruega });
   } catch {
     detalhes.set(n, null); // tenta de novo na próxima atualização
   }
@@ -684,5 +652,6 @@ new ResizeObserver(() => ajustarRotulos()).observe($("mapa"));
 desenhar();
 carregar();
 localizar(false);
-["v1", "v2"].forEach((v) => localStorage.removeItem(`tempo-leste-${v}`));
+// o que as versões antigas guardaram só ocupa espaço
+Object.keys(localStorage).filter((k) => /^tempo-leste-v[1-4]/.test(k)).forEach((k) => localStorage.removeItem(k));
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js");

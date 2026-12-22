@@ -33,6 +33,9 @@ jobs:
         run: |
           mkdir _site
           cp *.html *.js *.css *.webmanifest *.png _site/
+      # fica fora do git: os arquivos vão só para o site. Se o anterior ainda vale, é reaproveitado
+      - name: Buscar a previsão
+        run: python3 -I ferramentas/gerar_previsao.py _site . || echo "::warning::A Open-Meteo recusou; o site ficou com a previsão anterior"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

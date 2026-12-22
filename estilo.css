@@ -325,3 +325,8 @@ dialog#caixaDados::backdrop { background: rgba(0, 0, 0, .55); }
   .abas-celular button { min-width: 0; padding: 8px 2px; }
   body:has(#principal[hidden]) .abas-celular, body:has(#principal[hidden]) #respostas { display: none !important; }
 }
+
+/* o botão fica na linha dele, sem encostar na caixa do município */
+#aqui { display: block; margin: 8px 0 2px; }
+footer::after { content: " · Desenvolvido por Sinézio Lana"; font-weight: 600; }
+@media (max-height: 720px) and (min-width: 901px) { #aqui { margin: 3px 0 0; padding: 1px 10px; } }
