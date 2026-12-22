@@ -456,7 +456,7 @@ nav .busca { width: 280px; }
 /* surge conforme a rolagem; onde o navegador não suporta, simplesmente já está lá */
 @supports (animation-timeline: view()) {
   @media (max-width: 900px) and (prefers-reduced-motion: no-preference) {
-    #detalhe .bloco, #detalhe .pergunta { animation: surgir both ease-out; animation-timeline: view(); animation-range: entry 0% entry 90px; }
+    #detalhe .bloco { animation: surgir both ease-out; animation-timeline: view(); animation-range: entry 0% entry 90px; }
   }
 }
 @keyframes surgir { from { opacity: 0; transform: translateY(24px) scale(.97); } }
@@ -470,3 +470,9 @@ nav .busca { width: 280px; }
   .busca.aberta .cancelar { display: block; border: 0; background: none; color: var(--destaque); font-weight: 600; padding: 0 6px; }
   .busca.aberta ul { position: static; grid-column: 1 / -1; max-height: none; min-height: 0; overscroll-behavior: contain; }
 }
+
+/* abrir e fechar os cartões sem salto */
+::view-transition-group(*) { animation-duration: .28s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+::view-transition-old(*), ::view-transition-new(*) { height: 100%; object-fit: none; object-position: top left; overflow: clip; }
+::view-transition-old(root), ::view-transition-new(root) { height: auto; object-fit: fill; }
+.carregando { min-height: 60dvh; display: flex; align-items: center; justify-content: center; color: var(--fraco); }

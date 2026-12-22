@@ -416,7 +416,7 @@ function perguntasNoCelular(n, i) {
     const [nome, desenho] = CARTOES[p.id];
     const veredito = !r ? "Sem dado" : r.tarde ? "Já é tarde hoje" : p.legenda[r.nivel];
     const cor = r && !r.tarde ? CORES[r.nivel] : "var(--sem)";
-    return `<details class="pergunta" data-id="${p.id}" style="--cor:${cor}"${estado.abertos.has(p.id) ? " open" : ""}>
+    return `<details class="pergunta" data-id="${p.id}" style="--cor:${cor};view-transition-name:cartao-${p.id}"${estado.abertos.has(p.id) ? " open" : ""}>
       <summary><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${desenho}"/></svg></i>
         <span>${nome}<b>${veredito.charAt(0).toUpperCase() + veredito.slice(1)}</b></span></summary>
       ${r ? `<p>${p.frase(r)}</p>` : ""}<small>${p.criterio}</small></details>`;
@@ -476,13 +476,25 @@ async function desenharDetalhe() {
   else if (pronto) html += estado.aba === "dias" ? abaDias(d) : abaModelos(d, n);
   else html += `<p>${d === null ? "Detalhes indisponíveis agora." : "Buscando detalhes…"}</p>`;
   html += `<p class="nota"><a href="historico.html?cidade=${m.cod}">Ver o histórico de ${m.nome}</a></p>`;
-  if (pronto && noCelular.matches && estado.dados) {
+  // no celular nunca aparece o quadro do computador: enquanto atualiza, fica o que já estava na tela
+  if (noCelular.matches && !(pronto && estado.dados)) {
+    const jaMostra = $("detalhe").dataset.cidade === String(n) && $("detalhe").querySelector(".heroi");
+    if (!jaMostra) $("detalhe").innerHTML = `<p class="carregando">${d === null ? "Previsão indisponível agora." : "Carregando a previsão…"}</p>`;
+  } else if (noCelular.matches) {
+    $("detalhe").dataset.cidade = n;
     const rolado = $("detalhe").querySelector(".faixa-horas")?.scrollLeft || 0;
     $("detalhe").innerHTML = cidadeNoCelular(d, n);
     $("detalhe").querySelector(".faixa-horas").scrollLeft = rolado;
     $("detalhe").querySelector("details.bloco").ontoggle = (e) => { estado.verModelos = e.target.open; };
     $("detalhe").querySelectorAll(".pergunta").forEach((c) => {
       c.ontoggle = () => estado.abertos[c.open ? "add" : "delete"](c.dataset.id);
+      // o navegador desliza os cartões de onde estavam para onde vão, em vez de saltarem
+      c.querySelector("summary").onclick = (e) => {
+        e.preventDefault();
+        const trocar = () => { c.open = !c.open; };
+        if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return trocar();
+        document.startViewTransition(trocar);
+      };
     });
   } else $("detalhe").innerHTML = html;
   $("cidade").value = n;
