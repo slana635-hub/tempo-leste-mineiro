@@ -224,6 +224,7 @@
         wind_speed_10m: s.vento[i], wind_direction_10m: s.dir[i], weather_code: s.ceu[i], is_day: s.dia[i] },
       daily: { time, ...recortar(det.daily[n]) },
       modelos: { daily: { time, ...recortar(det.modelos[n]) } },
+      proximas: { ceu: s.ceu.slice(i, i + 24), dia: s.dia.slice(i, i + 24) },
     };
   }
 

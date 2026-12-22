@@ -330,3 +330,56 @@ dialog#caixaDados::backdrop { background: rgba(0, 0, 0, .55); }
 #aqui { display: block; margin: 8px 0 2px; }
 footer::after { content: " · Desenvolvido por Sinézio Lana"; font-weight: 600; }
 @media (max-height: 720px) and (min-width: 901px) { #aqui { margin: 3px 0 0; padding: 1px 10px; } }
+
+/* celular como aplicativo: barra embaixo, cartão grande da cidade, horas que deslizam e semana em lista */
+.barra-celular { display: none; }
+@media (max-width: 900px) {
+  body { padding: 8px 10px calc(76px + env(safe-area-inset-bottom)); }
+  header .paginas { display: none; }
+  .barra-celular { display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+    margin: 0; gap: 0; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); background: var(--cartao); border-top: 1px solid var(--borda); }
+  .barra-celular a { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 48px; justify-content: center;
+    color: var(--fraco); text-decoration: none; font-size: 12px; border-radius: 12px; }
+  .barra-celular a[aria-current] { color: var(--destaque); font-weight: 600; background: color-mix(in srgb, var(--destaque) 12%, transparent); }
+  .barra-celular svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  body:has(#mapa) #fraseDia { display: none; }
+  body:has(#mapa) h1 { font-size: 16px; }
+  body:has(#mapa) #status { font-size: 12px; }
+
+  main > aside.cartao { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 0; background: none; border: 0; box-shadow: none; overflow: visible; }
+  main > aside.cartao > * { grid-column: 1 / -1; min-width: 0; }
+  main > aside.cartao > label { display: none; }
+  main > aside.cartao > #cidade { grid-column: 1; min-height: 44px; font-weight: 600; }
+  main > aside.cartao > #aqui { grid-column: 2; margin: 0; width: 44px; height: 44px; padding: 0; font-size: 0; align-self: center; }
+  #aqui::after { content: "◎"; font-size: 22px; color: var(--destaque); }
+  #detalhe { display: flex; flex-direction: column; gap: 10px; }
+
+  .heroi { border-radius: 24px; padding: 18px 16px; text-align: center; color: #fff; box-shadow: var(--sombra); }
+  .heroi.limpo { background: linear-gradient(165deg, #1b6fc0, #2f86c4 55%, #3b8fb8); }
+  .heroi.nublado { background: linear-gradient(165deg, #4a647e, #5d7890); }
+  .heroi.chuvoso { background: linear-gradient(165deg, #2c4560, #47627d); }
+  .heroi.noite { background: linear-gradient(165deg, #0f2342, #29476b); }
+  .heroi h2 { margin: 0; font-size: 22px; }
+  .heroi-temp { display: flex; justify-content: center; align-items: center; gap: 12px; margin: 4px 0; }
+  .heroi-temp span { font-size: 76px; font-weight: 600; line-height: 1; }
+  .heroi-frase { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .3); font-size: 15px; }
+
+  .bloco { background: var(--cartao); border: 1px solid var(--borda); border-radius: 20px; padding: 12px 14px; }
+  .bloco h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--fraco); }
+  .bloco ul { list-style: none; margin: 0; padding: 0; }
+  .faixa-horas { display: flex; gap: 6px; overflow-x: auto; }
+  .faixa-horas li { flex: none; width: 56px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; }
+  .faixa-horas b { font-size: 16px; }
+  .faixa-horas small, .semana small { font-size: 12px; color: var(--destaque); white-space: nowrap; }
+  .semana li { display: grid; grid-template-columns: 62px 28px 48px 30px minmax(0, 1fr) 30px; align-items: center; gap: 6px; min-height: 40px; border-top: 1px solid var(--borda); }
+  .semana li:first-child { border-top: 0; }
+  .semana .grau { text-align: center; }
+  .semana li > span.grau { color: var(--fraco); }
+  .semana i { position: relative; height: 6px; border-radius: 3px; background: var(--fundo); }
+  .semana em { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, #4f9bd0, #f4ae4b); min-width: 6px; }
+  .bloco .atual { display: none; }
+  .bloco summary { cursor: pointer; font-weight: 600; min-height: 28px; }
+}
+@media (max-height: 720px) and (min-width: 901px) and (max-width: 1150px) { aside .curva { max-height: 105px; } }
+@media (max-width: 900px) { body { min-height: 100dvh; } }

@@ -287,7 +287,7 @@ function ranking(p, i) {
     : `Maiores: ${linha(itens.slice(0, 3))}  |  Menor: ${linha(itens.slice(-1))}`;
 }
 
-function fraseDoDia(i) {
+function fraseDoDia(i, hora = estado.hora) {
   const r = estado.dados && i >= 0 ? Regras.resumoDia(estado.dados.series[estado.cidade], i) : null;
   if (!r) return "";
   const nome = MUNICIPIOS[estado.cidade].nome;
@@ -299,7 +299,7 @@ function fraseDoDia(i) {
     const { de, ate, mm: total } = r.chuva;
     const forca = total < 2 ? "chuva fraca" : total < 10 ? "chuva moderada" : "muita chuva";
     chuva = `${forca} entre ${de}h e ${ate}h (${mm(total)})`;
-    if (de > estado.hora) chuva += `; tempo seco até ${de}h`;
+    if (de > hora) chuva += `; tempo seco até ${de}h`;
   }
   return `${nome}, ${dia}: ${calor}máxima de ${r.max}° e mínima de ${r.min}°, ${chuva}.`;
 }
@@ -392,6 +392,46 @@ async function yr(m) {
   } catch { return null; }
 }
 
+// no celular, a cidade aparece como num aplicativo de tempo: agora, próximas horas, semana e detalhes
+const noCelular = matchMedia("(max-width: 900px)");
+noCelular.addEventListener("change", () => desenhar());
+
+function cidadeNoCelular(d, n) {
+  const c = d.current, s = estado.dados.series[n];
+  const i = inicioHoje() + agoraSP().hora;
+  // só a parte da chuva: máxima e mínima já estão logo acima
+  const chuvaHoje = fraseDoDia(i, agoraSP().hora).replace(/^.*mínima de -?\d+°, /, "");
+  const frase = chuvaHoje.charAt(0).toUpperCase() + chuvaHoje.slice(1);
+  const clima = !c.is_day ? "noite" : c.weather_code > 48 ? "chuvoso" : c.weather_code > 2 ? "nublado" : "limpo";
+  const max = (k) => Math.round(diaDoModelo(d, k, "temperature_2m_max"));
+  const min = (k) => Math.round(diaDoModelo(d, k, "temperature_2m_min"));
+  const horas = d.proximas.ceu.map((codigo, k) => {
+    const chuva = s.chuva[i + k + 1], chance = s.prob[i + k + 1], temp = s.temp[i + k];
+    if (temp === null || temp === undefined) return "";
+    return `<li><span>${k ? estado.dados.horas[i + k].slice(11, 13) + "h" : "Agora"}</span>${icone(codigo, d.proximas.dia[k], 28)}
+      <b>${Math.round(temp)}°</b><small>${chuva >= 0.1 ? mm(chuva) : chance ? chance + "%" : "&nbsp;"}</small></li>`;
+  }).join("");
+  const dias = d.daily.time.map((_, k) => k);
+  const fundo = Math.min(...dias.map(min)), topo = Math.max(...dias.map(max));
+  const pos = (v) => ((v - fundo) / (topo - fundo || 1)) * 100;
+  const semana = d.daily.time.map((t, k) => {
+    const chuva = diaDoModelo(d, k, "precipitation_sum");
+    return `<li><span>${nomeDia(t)}</span>${icone(d.daily.weather_code[k], true, 26)}<small>${chuva >= 0.1 ? mm(chuva) : ""}</small>
+      <span class="grau">${min(k)}°</span><i><em style="left:${pos(min(k))}%;right:${100 - pos(max(k))}%"></em></i><b class="grau">${max(k)}°</b></li>`;
+  }).join("");
+  return `<section class="heroi ${clima}">
+      <h2>${MUNICIPIOS[n].nome}</h2><p>${ceu(c.weather_code)}</p>
+      <div class="heroi-temp">${icone(c.weather_code, c.is_day, 72)}<span>${Math.round(s.temp[i] ?? c.temperature_2m)}°</span></div>
+      <p>Máx ${max(0)}° · Mín ${min(0)}° · sensação ${Math.round(s.sens[i] ?? c.apparent_temperature)}°</p>
+      <p class="heroi-frase">${frase}</p>
+    </section>
+    <section class="bloco"><h3>Próximas 24 horas</h3><ul class="faixa-horas">${horas}</ul></section>
+    <section class="bloco"><h3>7 dias</h3><ul class="semana">${semana}</ul></section>
+    <section class="bloco"><h3>Agora</h3>${quadroAgora(d, n)}</section>
+    <details class="bloco"${estado.verModelos ? " open" : ""}><summary>Comparar os modelos</summary>${abaModelos(d, n)}</details>
+    <p class="nota"><a href="historico.html?cidade=${MUNICIPIOS[n].cod}">Ver o histórico de ${MUNICIPIOS[n].nome}</a></p>`;
+}
+
 async function desenharDetalhe() {
   const n = estado.cidade;
   const m = MUNICIPIOS[n];
@@ -408,7 +448,12 @@ async function desenharDetalhe() {
   else if (pronto) html += estado.aba === "dias" ? abaDias(d) : abaModelos(d, n);
   else html += `<p>${d === null ? "Detalhes indisponíveis agora." : "Buscando detalhes…"}</p>`;
   html += `<p class="nota"><a href="historico.html?cidade=${m.cod}">Ver o histórico de ${m.nome}</a></p>`;
-  $("detalhe").innerHTML = html;
+  if (pronto && noCelular.matches && estado.dados) {
+    const rolado = $("detalhe").querySelector(".faixa-horas")?.scrollLeft || 0;
+    $("detalhe").innerHTML = cidadeNoCelular(d, n);
+    $("detalhe").querySelector(".faixa-horas").scrollLeft = rolado;
+    $("detalhe").querySelector("details").ontoggle = (e) => { estado.verModelos = e.target.open; };
+  } else $("detalhe").innerHTML = html;
   $("cidade").value = n;
 
   if (detalhes.has(n)) return;
