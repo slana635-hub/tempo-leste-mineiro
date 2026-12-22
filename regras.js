@@ -31,7 +31,9 @@
     return { nivel: Math.max(faixa(mm, L.mm), faixa(prob, L.prob)), mm, prob };
   }
 
-  function roupa(s, i, L = LIMITES.roupa) {
+  // quem chama as regras manda também o número do município: os limites não podem vir por ele
+  const roupa = (s, i) => secagem(s, i, LIMITES.roupa);
+  function secagem(s, i, L) {
     const dia = i - (i % 24);
     const de = Math.max(i, dia + L.inicio);
     const fim = dia + L.fim;
@@ -74,7 +76,7 @@
 
   // mesma janela de sol da roupa, com os limites do terreiro
   function cafe(s, i) {
-    return roupa(s, i, LIMITES.cafe);
+    return secagem(s, i, LIMITES.cafe);
   }
 
   function pulverizar(s, i) {

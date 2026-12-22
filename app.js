@@ -86,7 +86,7 @@ const NOMES_GRUPO = { mapa: "Mapa", dia: "Dia a dia", roca: "Roça" };
 const YR_IMBE = "https://www.yr.no/nn/v%C3%AArvarsel/dagleg-tabell/2-3461381/Brasil/Minas%20Gerais/Imb%C3%A9%20de%20Minas/Imb%C3%A9%20de%20Minas";
 
 const $ = (id) => document.getElementById(id);
-const estado = { pergunta: CAMADAS[0], modelo: "combinado", dia: 0, hora: agoraSP().hora, cidade: IMBE, dados: null, tocando: null, seguir: true, grupo: "mapa", aba: "horas" };
+const estado = { pergunta: CAMADAS[0], modelo: "combinado", dia: 0, hora: agoraSP().hora, cidade: IMBE, dados: null, tocando: null, seguir: true, grupo: "mapa", aba: "horas", abertos: new Set() };
 const porModelo = {};
 const buscando = new Set();
 const detalhes = new Map();
@@ -399,6 +399,30 @@ async function yr(m) {
 const noCelular = matchMedia("(max-width: 900px)");
 noCelular.addEventListener("change", () => desenhar());
 
+// as perguntas do "Dia a dia" e da "Roça", respondidas para a cidade, a partir de agora
+const CARTOES = {
+  guarda: ["Guarda-chuva", "M12 3a9 9 0 0 1 9 9H3a9 9 0 0 1 9-9zM12 12v6a2 2 0 0 0 4 0"],
+  roupa: ["Lavar roupa", "M8 3l-5 4 3 4 2-1v11h8V10l2 1 3-4-5-4a4 4 0 0 1-8 0z"],
+  estrada: ["Estrada de terra", "M8 3L4 21M16 3l4 18M12 4v3M12 11v3M12 18v3"],
+  frio: ["Frio à noite", "M10 13V5a2 2 0 0 1 4 0v8a4 4 0 1 1-4 0zM12 9v7"],
+  cafe: ["Secar café", "M12 3c4 0 7 4 7 9s-3 9-7 9-7-4-7-9 3-9 7-9zM12 3c-3 5 3 12 0 18"],
+  pulverizar: ["Pulverizar", "M7 10h6v11H7zM8 10V6h4v4M12 6h3M18 4v0M19 7v0M18 10v0M21 5v0M21 9v0"],
+  regar: ["Regar", "M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"],
+};
+
+function perguntasNoCelular(n, i) {
+  return [...PERGUNTAS, ...ROCA].map((p) => {
+    const r = p.regra(estado.dados.series[n], i, n);
+    const [nome, desenho] = CARTOES[p.id];
+    const veredito = !r ? "Sem dado" : r.tarde ? "Já é tarde hoje" : p.legenda[r.nivel];
+    const cor = r && !r.tarde ? CORES[r.nivel] : "var(--sem)";
+    return `<details class="pergunta" data-id="${p.id}" style="--cor:${cor}"${estado.abertos.has(p.id) ? " open" : ""}>
+      <summary><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${desenho}"/></svg></i>
+        <span>${nome}<b>${veredito.charAt(0).toUpperCase() + veredito.slice(1)}</b></span></summary>
+      ${r ? `<p>${p.frase(r)}</p>` : ""}<small>${p.criterio}</small></details>`;
+  }).join("");
+}
+
 function cidadeNoCelular(d, n) {
   const c = d.current, s = estado.dados.series[n];
   const i = inicioHoje() + agoraSP().hora;
@@ -429,6 +453,7 @@ function cidadeNoCelular(d, n) {
       <p class="heroi-frase">${frase}</p>
     </section>
     <section class="bloco"><h3>Próximas 24 horas</h3><ul class="faixa-horas">${horas}</ul></section>
+    <section class="bloco"><h3>No seu dia e na roça</h3><div class="perguntas">${perguntasNoCelular(n, i)}</div></section>
     <section class="bloco"><h3>7 dias</h3><ul class="semana">${semana}</ul></section>
     <section class="bloco"><h3>Agora</h3>${quadroAgora(d, n)}</section>
     <details class="bloco"${estado.verModelos ? " open" : ""}><summary>Comparar os modelos</summary>${abaModelos(d, n)}</details>
@@ -455,7 +480,10 @@ async function desenharDetalhe() {
     const rolado = $("detalhe").querySelector(".faixa-horas")?.scrollLeft || 0;
     $("detalhe").innerHTML = cidadeNoCelular(d, n);
     $("detalhe").querySelector(".faixa-horas").scrollLeft = rolado;
-    $("detalhe").querySelector("details").ontoggle = (e) => { estado.verModelos = e.target.open; };
+    $("detalhe").querySelector("details.bloco").ontoggle = (e) => { estado.verModelos = e.target.open; };
+    $("detalhe").querySelectorAll(".pergunta").forEach((c) => {
+      c.ontoggle = () => estado.abertos[c.open ? "add" : "delete"](c.dataset.id);
+    });
   } else $("detalhe").innerHTML = html;
   $("cidade").value = n;
   $("cidade").dispatchEvent(new Event("mostrar"));

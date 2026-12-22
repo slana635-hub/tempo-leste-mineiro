@@ -438,3 +438,26 @@ nav .busca { width: 280px; }
   .busca li { padding: 11px 12px; font-size: 15px; }
   nav .busca { width: 100%; }
 }
+
+/* celular: perguntas do dia a dia e da roça em cartões, e blocos que surgem ao rolar */
+@media (max-width: 900px) {
+  .perguntas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .pergunta { background: color-mix(in srgb, var(--cor) 13%, var(--cartao)); border: 1px solid color-mix(in srgb, var(--cor) 40%, transparent); border-radius: 16px; padding: 10px; }
+  .pergunta summary { list-style: none; display: flex; flex-direction: column; gap: 8px; cursor: pointer; }
+  .pergunta summary::-webkit-details-marker { display: none; }
+  .pergunta i { width: 36px; height: 36px; border-radius: 50%; background: var(--cor); display: flex; align-items: center; justify-content: center; }
+  .pergunta svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .pergunta span { display: block; font-size: 12px; color: var(--fraco); }
+  .pergunta b { display: block; font-size: 15px; font-weight: 600; color: var(--texto); }
+  .pergunta[open], .pergunta:last-child { grid-column: 1 / -1; }
+  .pergunta p { margin-top: 8px; font-size: 14px; }
+  .pergunta small { display: block; margin-top: 6px; font-size: 12px; color: var(--fraco); }
+}
+/* surge conforme a rolagem; onde o navegador não suporta, simplesmente já está lá */
+@supports (animation-timeline: view()) {
+  @media (max-width: 900px) and (prefers-reduced-motion: no-preference) {
+    #detalhe .bloco, #detalhe .pergunta { animation: surgir both ease-out; animation-timeline: view(); animation-range: entry 0% entry 90px; }
+  }
+}
+@keyframes surgir { from { opacity: 0; transform: translateY(24px) scale(.97); } }
+@media (max-width: 900px) { .perguntas { grid-auto-flow: dense; } }
