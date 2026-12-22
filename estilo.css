@@ -461,3 +461,12 @@ nav .busca { width: 280px; }
 }
 @keyframes surgir { from { opacity: 0; transform: translateY(24px) scale(.97); } }
 @media (max-width: 900px) { .perguntas { grid-auto-flow: dense; } }
+
+/* pesquisa em tela cheia no celular */
+.busca .cancelar { display: none; }
+@media (max-width: 900px) {
+  main > aside.cartao > .busca.aberta, nav .busca.aberta, .busca.aberta { position: fixed; top: 0; left: 0; right: 0; height: var(--visivel, 100dvh); z-index: 30; width: auto;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); gap: 8px; padding: 10px; background: var(--fundo); }
+  .busca.aberta .cancelar { display: block; border: 0; background: none; color: var(--destaque); font-weight: 600; padding: 0 6px; }
+  .busca.aberta ul { position: static; grid-column: 1 / -1; max-height: none; min-height: 0; overscroll-behavior: contain; }
+}

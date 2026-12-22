@@ -453,9 +453,9 @@ function cidadeNoCelular(d, n) {
       <p class="heroi-frase">${frase}</p>
     </section>
     <section class="bloco"><h3>Próximas 24 horas</h3><ul class="faixa-horas">${horas}</ul></section>
-    <section class="bloco"><h3>No seu dia e na roça</h3><div class="perguntas">${perguntasNoCelular(n, i)}</div></section>
     <section class="bloco"><h3>7 dias</h3><ul class="semana">${semana}</ul></section>
     <section class="bloco"><h3>Agora</h3>${quadroAgora(d, n)}</section>
+    <section class="bloco"><h3>No seu dia e na roça</h3><div class="perguntas">${perguntasNoCelular(n, i)}</div></section>
     <details class="bloco"${estado.verModelos ? " open" : ""}><summary>Comparar os modelos</summary>${abaModelos(d, n)}</details>
     <p class="nota"><a href="historico.html?cidade=${MUNICIPIOS[n].cod}">Ver o histórico de ${MUNICIPIOS[n].nome}</a></p>`;
 }

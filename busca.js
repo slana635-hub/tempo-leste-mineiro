@@ -21,13 +21,17 @@
     Object.entries({ type: "search", role: "combobox", autocomplete: "off", placeholder: "Pesquisar município",
       "aria-label": "Pesquisar município", "aria-controls": lista.id, "aria-expanded": "false" })
       .forEach(([k, v]) => campo.setAttribute(k, v));
+    // no celular a pesquisa toma a tela: o botão fecha sem escolher
+    const cancelar = Object.assign(document.createElement("button"), { type: "button", className: "cancelar", textContent: "Cancelar" });
+    cancelar.onmousedown = (e) => e.preventDefault();
+    cancelar.onclick = () => campo.blur();
     select.before(caixa);
-    caixa.append(campo, lista, select);
+    caixa.append(campo, cancelar, lista, select);
     select.hidden = true;
 
     let achados = [], marcado = 0;
     const mostrar = () => { campo.value = select.options[select.selectedIndex]?.text || ""; };
-    const fechar = () => { lista.hidden = true; campo.setAttribute("aria-expanded", "false"); campo.removeAttribute("aria-activedescendant"); };
+    const fechar = () => { caixa.classList.remove("aberta"); lista.hidden = true; campo.setAttribute("aria-expanded", "false"); campo.removeAttribute("aria-activedescendant"); };
     const marcar = (k) => {
       marcado = Math.max(0, Math.min(k, achados.length - 1));
       [...lista.children].forEach((li, i) => li.setAttribute("aria-selected", i === marcado));
@@ -47,8 +51,11 @@
       }));
       if (!achados.length) lista.append(Object.assign(document.createElement("li"), { textContent: "Nenhum município com esse nome", className: "nada" }));
       lista.hidden = false;
+      caixa.classList.add("aberta");
+      medir();
       campo.setAttribute("aria-expanded", "true");
-      marcar(texto ? 0 : achados.indexOf(select.selectedIndex));
+      marcar(0);
+      lista.scrollTop = 0;
     };
     const escolher = (i) => {
       select.selectedIndex = i;
@@ -71,6 +78,12 @@
     select.addEventListener("mostrar", () => { if (document.activeElement !== campo) mostrar(); });
     mostrar();
   }
+
+  // a altura que sobra acima do teclado do celular
+  function medir() {
+    if (global.visualViewport) document.documentElement.style.setProperty("--visivel", `${global.visualViewport.height}px`);
+  }
+  global.visualViewport?.addEventListener("resize", medir);
 
   if (typeof module !== "undefined") module.exports = { filtrar };
   else global.comBusca = comBusca;
