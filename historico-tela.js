@@ -306,6 +306,7 @@ async function usar(local) {
   const nome = local === "estacao" ? "Estação de Caratinga"
     : local === "estimativa-estacao" ? "Ponto da estação de Caratinga" : MUNICIPIOS.find((m) => m.cod === local).nome;
   $("local").value = local;
+  $("local").dispatchEvent(new Event("mostrar"));
   $("status").textContent = `${nome} · carregando…`;
   let linhas;
   try {
@@ -355,6 +356,7 @@ MUNICIPIOS.forEach((m) => $("local").add(new Option(m.nome, m.cod)));
   $("meses").appendChild(b);
 });
 $("local").onchange = (e) => usar(e.target.value);
+comBusca($("local"));
 $("ano").onchange = (e) => escolher(e.target.value, filtro.mes);
 let espera;
 addEventListener("resize", () => { clearTimeout(espera); espera = setTimeout(() => DADOS.length && desenhar(), 150); });

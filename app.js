@@ -458,6 +458,7 @@ async function desenharDetalhe() {
     $("detalhe").querySelector("details").ontoggle = (e) => { estado.verModelos = e.target.open; };
   } else $("detalhe").innerHTML = html;
   $("cidade").value = n;
+  $("cidade").dispatchEvent(new Event("mostrar"));
 
   if (detalhes.has(n)) return;
   detalhes.set(n, "buscando");
@@ -697,6 +698,7 @@ function localizar(pedido) {
 }
 
 montar();
+comBusca($("cidade"));
 new ResizeObserver(() => ajustarRotulos()).observe($("mapa"));
 desenhar();
 carregar();

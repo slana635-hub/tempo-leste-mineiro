@@ -422,3 +422,19 @@ footer::after { content: " · Desenvolvido por Sinézio Lana"; font-weight: 600;
   .indicador { border-radius: 18px; border-top-width: 1px; border-top-color: var(--borda); }
   .painel .cartao { border-radius: 20px; }
 }
+
+/* pesquisa de município */
+.busca { position: relative; min-width: 0; }
+.busca input { width: 100%; font: inherit; color: inherit; background: var(--cartao); border: 1px solid var(--borda); border-radius: 999px; padding: 6px 14px; }
+.busca ul { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 20; max-height: min(320px, 45dvh); overflow-y: auto; margin: 0; padding: 4px; list-style: none;
+  background: var(--cartao); border: 1px solid var(--borda); border-radius: 14px; box-shadow: var(--sombra); text-align: left; }
+.busca li { padding: 7px 10px; border-radius: 9px; cursor: pointer; }
+.busca li:hover, .busca li[aria-selected="true"] { background: color-mix(in srgb, var(--destaque) 18%, transparent); }
+.busca li.nada { cursor: default; color: var(--fraco); }
+nav .busca { width: 280px; }
+@media (max-width: 900px) {
+  main > aside.cartao > .busca { grid-column: 1; }
+  .busca input { min-height: 44px; font-size: 16px; font-weight: 600; } /* 16 px: o celular não dá zoom ao digitar */
+  .busca li { padding: 11px 12px; font-size: 15px; }
+  nav .busca { width: 100%; }
+}
