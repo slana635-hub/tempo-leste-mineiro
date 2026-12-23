@@ -268,7 +268,29 @@
     return melhor;
   }
 
-  const Regras = { alinhar, detalheDistrito, distritoPerto, detalhe, municipioDe, doMes, combinar, zoom, yrPorDia, LIMITES, FAIXAS, camada, guardaChuva, roupa, estrada, frio, chuvaNaHora, cafe, pulverizar, regar, resumoDia };
+  // resposta da Open-Meteo para um lugar só, com os quatro modelos juntos, no formato dos arquivos publicados
+  function doLugar(r, hoje, dias) {
+    const HORA = { chuva: "precipitation", prob: "precipitation_probability", temp: "temperature_2m", sens: "apparent_temperature",
+      umid: "relative_humidity_2m", vento: "wind_speed_10m", ceu: "weather_code", dir: "wind_direction_10m", dia: "is_day" };
+    const COMPARA = ["precipitation_sum", "temperature_2m_max", "temperature_2m_min"];
+    const DIARIO = [...COMPARA, "precipitation_probability_max", "uv_index_max", "sunrise", "sunset", "weather_code"];
+    const MODELOS = ["best_match", "ecmwf_ifs025", "gfs_seamless", "icon_seamless"];
+    const k = r?.daily?.time?.indexOf(hoje) ?? -1;
+    if (k < 0 || !MODELOS.every((m) => r.hourly[`temperature_2m_${m}`] && r.daily[`temperature_2m_max_${m}`])) return null;
+    const corte = (campo, m) => r.daily[`${campo}_${m}`].slice(k, k + dias);
+    return {
+      horas: r.hourly.time,
+      series: Object.fromEntries(MODELOS.map((m) => [m,
+        Object.fromEntries(Object.entries(HORA).map(([c, v]) => [c, r.hourly[`${v}_${m}`]]))])),
+      det: {
+        dias: r.daily.time.slice(k, k + dias),
+        daily: [Object.fromEntries(DIARIO.map((c) => [c, corte(c, "best_match")]))],
+        modelos: [Object.fromEntries(MODELOS.slice(1).flatMap((m) => COMPARA.map((c) => [`${c}_${m}`, corte(c, m)])))],
+      },
+    };
+  }
+
+  const Regras = { doLugar, alinhar, detalheDistrito, distritoPerto, detalhe, municipioDe, doMes, combinar, zoom, yrPorDia, LIMITES, FAIXAS, camada, guardaChuva, roupa, estrada, frio, chuvaNaHora, cafe, pulverizar, regar, resumoDia };
   if (typeof module !== "undefined") module.exports = Regras;
   else global.Regras = Regras;
 })(this);

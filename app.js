@@ -1,4 +1,5 @@
-// a previsão é buscada pelo GitHub (ferramentas/gerar_previsao.py); a página só lê os arquivos prontos
+// a previsão da região é buscada pelo GitHub (ferramentas/gerar_previsao.py). Quando ela passa de 1 hora,
+// a página busca direto na Open-Meteo só o lugar que está na tela
 const SITE = location.protocol === "https:" ? "" : "https://slana635-hub.github.io/tempo-leste-mineiro/";
 const FUSO = "America/Sao_Paulo";
 const CACHE = "tempo-leste-v5";
@@ -12,6 +13,7 @@ const MODELOS = [
 ];
 const VALIDADE = 10 * 60 * 1000; // de quanto em quanto tempo a página olha se há arquivo novo
 const DIAS = 7;
+const IDADE_MAXIMA = 60 * 60 * 1000; // depois disso o lugar na tela é buscado direto
 const CORES = ["var(--verde)", "var(--amarelo)", "var(--vermelho)"];
 const AZUIS = ["var(--c0)", "var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)"];
 const IMBE = MUNICIPIOS.findIndex((m) => m.nome === "Imbé de Minas");
@@ -211,6 +213,7 @@ async function carregar(forcar = false) {
     const dados = await buscarModelo(modelo);
     porModelo[modelo] = dados;
     guardar(modelo, dados);
+    for (const [n, f] of frescos) if (f.quando < dados.quando) frescos.delete(n);
     detalhes.clear();
     if (estado.modelo !== modelo) return;
     estado.dados = dados;
@@ -226,23 +229,59 @@ async function carregar(forcar = false) {
 }
 
 function mostrarStatus(erro) {
-  const quando = estado.dados && new Date(estado.dados.quando)
+  estado.erro = erro;
+  const fresco = !erro && frescos.get(estado.cidade);
+  const quando = estado.dados && new Date(fresco?.quando ?? estado.dados.quando)
     .toLocaleString("pt-BR", { timeZone: FUSO, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   $("status").textContent = erro
     ? `Não foi possível atualizar (${erro}).${quando ? " Mostrando a previsão de " + quando + "." : ""}`
-    : `Previsão obtida em ${quando}`;
+    : `Previsão ${fresco ? "de " + LUGARES[estado.cidade].nome + " " : ""}obtida em ${quando}`;
 }
 
 // a previsão própria do distrito vem num arquivo à parte, baixado só quando um distrito é escolhido
 let doDistrito = null;
 const alinhadas = new Map();
 function serieDe(n) {
+  const f = frescos.get(n);
+  if (f) {
+    const chave = `${n}|${f.quando}|${estado.modelo}|${estado.dados.horas[0]}`;
+    if (!alinhadas.has(chave)) alinhadas.set(chave, Regras.alinhar(serieFresca(f, estado.modelo), f.horas, estado.dados.horas));
+    return alinhadas.get(chave);
+  }
   if (n < N) return estado.dados.series[n];
   const s = doDistrito?.series[n - N];
   if (!s) return estado.dados.series[pai(n)]; // enquanto não chega (ou se faltar), vale a sede, com aviso
   const chave = `${n}|${doDistrito.quando}|${estado.dados.horas[0]}`;
   if (!alinhadas.has(chave)) alinhadas.set(chave, Regras.alinhar(s, doDistrito.horas, estado.dados.horas));
   return alinhadas.get(chave);
+}
+// o lugar na tela, buscado direto: os quatro modelos num pedido só
+const frescos = new Map();
+const tentados = new Map(); // para não repetir o pedido a cada desenho quando falha
+function serieFresca(f, modelo) {
+  if (modelo !== "combinado") return f.series[modelo];
+  return { ...f.series[MODELO_TEMP], ...Regras.combinar(f.series[MODELO_TEMP], f.series[MODELO_CHUVA]) };
+}
+async function atualizarLugar(n, forcar = false) {
+  if (!estado.dados) return;
+  const publicada = n < N ? estado.dados.quando : doDistrito?.quando ?? estado.dados.quando;
+  const quando = frescos.get(n)?.quando ?? publicada;
+  if (!forcar && Date.now() - quando < IDADE_MAXIMA) return;
+  if (Date.now() - (tentados.get(n) || 0) < VALIDADE) return;
+  tentados.set(n, Date.now());
+  const m = LUGARES[n];
+  const hora = "precipitation,precipitation_probability,temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,wind_direction_10m,is_day";
+  const dia = "precipitation_sum,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset,weather_code";
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${m.lat}&longitude=${m.lon}&timezone=${FUSO}` +
+      `&models=best_match,ecmwf_ifs025,gfs_seamless,icon_seamless&past_days=2&forecast_days=${DIAS + 1}&hourly=${hora}&daily=${dia}`);
+    if (!r.ok) return;
+    const f = Regras.doLugar(await r.json(), agoraSP().data, DIAS);
+    if (!f) return;
+    frescos.set(n, { ...f, quando: Date.now() });
+    detalhes.delete(n);
+    desenhar();
+  } catch { /* sem internet ou cota esgotada: fica a previsão publicada */ }
 }
 const mesDe = (n) => {
   if (n < N) return chuvaDoMes()?.[n];
@@ -411,7 +450,7 @@ function abaModelos(d, n) {
   const linhas = MODELOS.slice(2).map((mo) => [mo.nome, datas.map((_, k) =>
     celula(comp[`precipitation_sum_${mo.id}`][k], comp[`temperature_2m_max_${mo.id}`][k]))]);
   if (d.yr) linhas.push(["Yr (Noruega) *", datas.map((t) => celula(d.yr[t]?.mm ?? null, d.yr[t]?.max ?? null))]);
-  return `${n < N ? "" : `<p class="nota">Comparação da sede de ${MUNICIPIOS[pai(n)].nome}.</p>`}<table><tr><th>Chuva · máx</th>${datas.map((t) => `<th>${nomeDia(t)}</th>`).join("")}</tr>${linhas.map(([nome, c]) =>
+  return `${n < N || d.fresco ? "" : `<p class="nota">Comparação da sede de ${MUNICIPIOS[pai(n)].nome}.</p>`}<table><tr><th>Chuva · máx</th>${datas.map((t) => `<th>${nomeDia(t)}</th>`).join("")}</tr>${linhas.map(([nome, c]) =>
     `<tr><td>${nome}</td>${c.map((x) => `<td>${x}</td>`).join("")}</tr>`).join("")}</table>
     <p class="nota">Quanto mais parecidos, mais confiável. ${d.yr ? "* Yr: hoje só conta as horas que faltam. Dados do MET Norway." : "O Yr não respondeu agora."}</p>
     ${n === IMBE ? `<p class="nota"><a href="${YR_IMBE}" target="_blank" rel="noopener">Abrir Imbé de Minas no Yr</a></p>` : ""}`;
@@ -480,6 +519,7 @@ function cidadeNoCelular(d, n) {
       <div class="heroi-temp">${icone(c.weather_code, c.is_day, 72)}<span>${Math.round(s.temp[i] ?? c.temperature_2m)}°</span></div>
       <p>Máx ${max(0)}° · Mín ${min(0)}° · sensação ${Math.round(s.sens[i] ?? c.apparent_temperature)}°</p>
       <p class="heroi-frase">${frase}</p>
+      <p class="heroi-quando">Atualizado às ${new Date(frescos.get(n)?.quando ?? estado.dados.quando).toLocaleTimeString("pt-BR", { timeZone: FUSO, hour: "2-digit", minute: "2-digit" })}</p>
     </section>
     <section class="bloco"><h3>Próximas 24 horas</h3><ul class="faixa-horas">${horas}</ul></section>
     <section class="bloco"><h3>7 dias</h3><ul class="semana">${semana}</ul></section>
@@ -496,6 +536,7 @@ async function desenharDetalhe() {
   const r = resposta(n, i);
   const d = detalhes.get(n);
   const pronto = d && d !== "buscando";
+  if (!buscando.size && estado.dados) mostrarStatus(estado.erro);
   let html = `<h2>${m.nome}</h2>${pronto ? avisoDistrito(d, n) : ""}
     <div class="resposta" style="border-color:${corDe(r)}">${r ? estado.pergunta.frase(r) : "Sem dado para essa hora"}</div>`;
   if (pronto) html += quadroAgora(d, n);
@@ -529,7 +570,7 @@ async function desenharDetalhe() {
   $("cidade").value = n;
   $("cidade").dispatchEvent(new Event("mostrar"));
 
-  if (detalhes.has(n)) return;
+  if (detalhes.has(n)) return atualizarLugar(n);
   detalhes.set(n, "buscando");
   try {
     const c = pai(n); // o município: o do próprio lugar ou o do distrito
@@ -544,7 +585,15 @@ async function desenharDetalhe() {
       const proprio = Regras.detalheDistrito(d, dist.series[n - N], dist.horas, agora);
       if (proprio) d = { ...proprio, mes: agora.data.endsWith("-01") ? 0 : dist.mesAte === ontem() ? dist.mes?.[n - N] ?? null : null };
     }
-    detalhes.set(n, { ...d, yr: noruega });
+    const f = frescos.get(n);
+    if (f) {
+      // mesmo quadro, montado com o que acabou de ser buscado no próprio ponto
+      let novo = Regras.detalhe(f.det, { horas: f.horas, series: [f.series.best_match] }, 0, agora, DIAS);
+      if (novo && n >= N) novo = Regras.detalheDistrito(novo, serieFresca(f, "combinado"), f.horas, agora) || novo;
+      if (novo) d = { ...novo, mes: d.mes };
+    }
+    detalhes.set(n, { ...d, yr: noruega, fresco: !!f });
+    atualizarLugar(n);
     if (n >= N && estado.cidade === n) return desenhar(); // mapa, frase e perguntas passam a usar o ponto do distrito
   } catch {
     detalhes.set(n, null); // tenta de novo na próxima atualização
@@ -752,7 +801,7 @@ function montar() {
   $("cartaoMapa").onclick = () => document.querySelector('.barra-celular [data-aba="0"]')?.click();
   $("cidade").onchange = (e) => { esquecerFalhas(); escolheu = true; estado.cidade = Number(e.target.value); desenhar(); };
   $("agora").onclick = () => { parar(); estado.seguir = true; acompanharHora(); desenhar(); carregar(); };
-  $("atualizar").onclick = () => carregar(true);
+  $("atualizar").onclick = () => { tentados.clear(); carregar(true).then(() => atualizarLugar(estado.cidade, true)); };
   setInterval(() => { if (!document.hidden) { carregar(); desenhar(); } }, 60 * 1000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) carregar(); });
 }

@@ -364,6 +364,7 @@ footer::after { content: " · Desenvolvido por Sinézio Lana"; font-weight: 600;
   .heroi-temp { display: flex; justify-content: center; align-items: center; gap: 12px; margin: 4px 0; }
   .heroi-temp span { font-size: 76px; font-weight: 600; line-height: 1; }
   .heroi-frase { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .3); font-size: 15px; }
+  .heroi-quando { margin: 8px 0 0; font-size: 12px; opacity: .85; }
 
   .bloco { background: var(--cartao); border: 1px solid var(--borda); border-radius: 20px; padding: 12px 14px; }
   .bloco h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--fraco); }
